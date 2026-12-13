@@ -168,4 +168,39 @@ class MultiAgentSuite extends CatsEffectSuite {
       evs   <- h.send("ping?")
     } yield assertEquals(evs(1).functionResponses.head.response("pong"), Some(Json.True))
   }
+
+  test("transfer_to_agent refuses an agent the caller may not transfer to, and transfers nothing") {
+    for {
+      rootLlm  <- ScriptedLlm.of(Replies.transfer("billing"))
+      childLlm <- ScriptedLlm.of(Replies.transfer("vault"), Replies.text("I cannot do that."))
+      // billing may transfer to its peer support, but not to support's own sub-agent vault.
+      vault   = LlmAgent("vault", description = "Admin only")
+      support = LlmAgent("support", description = "Support", subAgents = List(vault))
+      billing = LlmAgent("billing", model = Some(childLlm), disallowTransferToParent = true)
+      root    = LlmAgent("root", model = Some(rootLlm), subAgents = List(billing, support))
+      h      <- Harness(root)
+      events <- h.send("Open the vault")
+    } yield {
+      assertEquals(events.map(_.author), List("root", "root", "billing", "billing", "billing"))
+      val refused = events(3).functionResponses.head.response
+      assert(refused("error").flatMap(_.asString).exists(_.contains("Cannot transfer to 'vault'")), refused.toString)
+      assertEquals(events.flatMap(_.actions.transferToAgent), List("billing"))
+      assertEquals(events.last.text, "I cannot do that.")
+    }
+  }
+
+  test("an agent used as a tool spends the caller's LLM-call budget") {
+    for {
+      innerLlm <- ScriptedLlm.of(Replies.call("noop"), Replies.call("noop"), Replies.text("done"))
+      outerLlm <- ScriptedLlm.of(Replies.call("worker", JsonObject("request" -> "go".asJson)), Replies.text("ok"))
+      noop    = FunctionTool.raw("noop", "Does nothing.")((_, _) => IO.pure(JsonObject.empty))
+      worker  = LlmAgent("worker", model = Some(innerLlm), description = "Works", tools = List(noop))
+      boss    = LlmAgent("boss", model = Some(outerLlm), tools = List(AgentTool(worker)))
+      h      <- Harness(boss)
+      result <- h.send("start", RunConfig(maxLlmCalls = 3)).attempt
+    } yield result match {
+      case Left(e: LlmCallsLimitExceeded) => assert(e.getMessage.contains("3"))
+      case other                          => fail(s"expected the shared limit to stop the run, got $other")
+    }
+  }
 }

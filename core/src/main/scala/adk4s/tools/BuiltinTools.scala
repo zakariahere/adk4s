@@ -1,6 +1,6 @@
 package adk4s.tools
 
-import adk4s.agents.{BaseAgent, LlmAgent}
+import adk4s.agents.{BaseAgent, LlmAgent, StreamingMode}
 import adk4s.events.Event
 import adk4s.memory.MemoryEntry
 import adk4s.runner.Runner
@@ -11,7 +11,13 @@ import cats.effect.{IO, Ref}
 import io.circe.parser.parse
 import io.circe.{Json, JsonObject}
 
-/** `transfer_to_agent`, which the flow offers to agents that have transfer targets. Ported from `AgentTransfer`. */
+/**
+ * `transfer_to_agent`, which the flow offers to agents that have transfer targets. Ported from `AgentTransfer`.
+ *
+ * Unlike upstream, the target must be one the calling agent may transfer to (its sub-agents, and its parent and
+ * peers unless disallowed). Any other name, which a confused or manipulated model could produce, comes back as
+ * an error response and transfers nothing.
+ */
 object TransferToAgentTool {
   val Name = "transfer_to_agent"
 
@@ -23,9 +29,16 @@ object TransferToAgentTool {
       |according to the agent's description.""".stripMargin,
     Schema.obj("agent_name" -> Schema.string("the agent name to transfer to."))("agent_name")
   ) { (args, ctx) =>
+    val ictx = ctx.invocationContext
+    val allowed = ictx.agent match {
+      case a: LlmAgent => a.transferTargets(ictx.tree).map(_.name)
+      case _           => Nil
+    }
     args("agent_name").flatMap(_.asString) match {
-      case Some(agent) => ctx.transferToAgent(agent).as(JsonObject.empty)
-      case None        => IO.pure(JsonObject("error" -> Json.fromString("agent_name is required.")))
+      case Some(agent) if allowed.contains(agent) => ctx.transferToAgent(agent).as(JsonObject.empty)
+      case Some(agent) =>
+        IO.pure(JsonObject("error" -> Json.fromString(s"Cannot transfer to '$agent'. Available agents: ${allowed.mkString(", ")}.")))
+      case None => IO.pure(JsonObject("error" -> Json.fromString("agent_name is required.")))
     }
   }
 }
@@ -114,8 +127,15 @@ final case class AgentTool(agent: BaseAgent, skipSummarization: Boolean = false)
       state   <- toolContext.state.toMap.map(_.filterNot(_._1.startsWith("_adk")))
       session <- sessions.createSession(agent.name, ictx.userId, state)
       last    <- Ref.of[IO, Option[Content]](None)
+      // The nested run shares the caller's settings and LLM-call budget, so maxLlmCalls bounds the whole invocation.
       _ <- runner
-        .runAsync(ictx.userId, session.id, Content(Role.User, adk4s.types.Part.text(text)))
+        .runNested(
+          ictx.userId,
+          session.id,
+          Content(Role.User, adk4s.types.Part.text(text)),
+          ictx.runConfig.copy(streamingMode = StreamingMode.Off),
+          ictx.llmCallsRef
+        )
         .evalMap { (event: Event) =>
           IO.whenA(event.actions.stateDelta.nonEmpty)(toolContext.state.update(event.actions.stateDelta)) *>
             IO.whenA(event.content.isDefined)(last.set(event.content))

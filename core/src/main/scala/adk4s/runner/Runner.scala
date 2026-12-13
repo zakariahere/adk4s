@@ -45,10 +45,28 @@ final class Runner(
       newMessage: Content,
       runConfig: RunConfig = RunConfig.default,
       stateDelta: Map[String, Json] = Map.empty
+  ): Stream[IO, Event] = runWith(userId, sessionId, newMessage, runConfig, stateDelta, None)
+
+  /** A run inside another invocation (an agent used as a tool), counting its model calls in `llmCalls`. */
+  private[adk4s] def runNested(
+      userId: String,
+      sessionId: String,
+      newMessage: Content,
+      runConfig: RunConfig,
+      llmCalls: Ref[IO, Int]
+  ): Stream[IO, Event] = runWith(userId, sessionId, newMessage, runConfig, Map.empty, Some(llmCalls))
+
+  private def runWith(
+      userId: String,
+      sessionId: String,
+      newMessage: Content,
+      runConfig: RunConfig,
+      stateDelta: Map[String, Json],
+      llmCalls: Option[Ref[IO, Int]]
   ): Stream[IO, Event] =
     telemetry.invocation { span =>
       Stream
-        .eval(prepare(userId, sessionId, newMessage, runConfig, stateDelta))
+        .eval(prepare(userId, sessionId, newMessage, runConfig, stateDelta, llmCalls))
         .evalTap(ctx => span.addAttributes(telemetry.invocationAttributes(ctx)))
         .flatMap(ctx => invoke(ctx))
     }
@@ -76,7 +94,8 @@ final class Runner(
       sessionId: String,
       newMessage: Content,
       runConfig: RunConfig,
-      stateDelta: Map[String, Json]
+      stateDelta: Map[String, Json],
+      sharedLlmCalls: Option[Ref[IO, Int]]
   ): IO[InvocationContext] =
     for {
       tree    <- IO.fromEither(AgentTree(agent).left.map(new IllegalArgumentException(_)))
@@ -86,7 +105,7 @@ final class Runner(
       invocationId <- UUIDGen[IO].randomUUID.map(u => s"e-$u")
       sessionRef   <- Ref.of[IO, Session](session)
       ended        <- Ref.of[IO, Boolean](false)
-      llmCalls     <- Ref.of[IO, Int](0)
+      llmCalls     <- sharedLlmCalls.fold(Ref.of[IO, Int](0))(IO.pure)
       base = InvocationContext(
         invocationId = invocationId,
         agent = agent,

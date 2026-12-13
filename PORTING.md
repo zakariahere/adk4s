@@ -45,6 +45,10 @@ RxJava 3. adk4s ports the runtime that classic ADK apps use and leaves the rest 
   response, so the model can correct itself.
 - **Invalid tool arguments**: an error response, as Python's `FunctionTool` does for missing arguments.
 - **Agent names** must be unique in the tree, and are checked when a run starts.
+- **`transfer_to_agent` checks its target.** Upstream transfers to any agent of the tree that the model names.
+  adk4s accepts only the calling agent's transfer targets and answers other names with an error response.
+- **`AgentTool` shares the caller's budget.** The nested run uses the caller's `RunConfig` (without streaming)
+  and its LLM-call counter, so `maxLlmCalls` bounds the whole invocation.
 - **System instruction** is a `String`, not a `Content`.
 - **`includeContents = None`** is `IncludeContents.None`.
 - **Telemetry is a value, not a global.** Upstream reads `GlobalOpenTelemetry`; here the application passes a
