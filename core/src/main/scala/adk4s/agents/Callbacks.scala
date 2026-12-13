@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.agents
 
 import adk4s.models.{LlmRequest, LlmResponse}
@@ -8,12 +26,12 @@ import io.circe.JsonObject
 
 /**
  * What a before-model callback decides. Upstream hands callbacks a mutable request builder and lets them return a
- * response; here a callback returns the (possibly changed) request to go on with, or the response to use instead
- * of calling the model.
+ * response; here a callback returns the (possibly changed) request to go on with, or the response to use instead of
+ * calling the model.
  */
 sealed trait ModelCall extends Product with Serializable
 object ModelCall {
-  final case class Proceed(request: LlmRequest)  extends ModelCall
+  final case class Proceed(request: LlmRequest)   extends ModelCall
   final case class Respond(response: LlmResponse) extends ModelCall
 
   def proceed(request: LlmRequest): IO[ModelCall]   = IO.pure(Proceed(request))
@@ -21,8 +39,8 @@ object ModelCall {
 }
 
 /**
- * Callback signatures. Ported from `Callbacks`. In every list the first callback that returns a value wins and
- * the rest are skipped; plugin callbacks run before agent callbacks and win over them.
+ * Callback signatures. Ported from `Callbacks`. In every list the first callback that returns a value wins and the rest
+ * are skipped; plugin callbacks run before agent callbacks and win over them.
  */
 object Callbacks {
 
@@ -59,7 +77,7 @@ object Callbacks {
   /** Threads a request through before-model steps until one responds. */
   def chainModelCalls(request: LlmRequest, steps: List[LlmRequest => IO[ModelCall]]): IO[ModelCall] =
     steps match {
-      case Nil => IO.pure(ModelCall.Proceed(request))
+      case Nil          => IO.pure(ModelCall.Proceed(request))
       case head :: tail =>
         head(request).flatMap {
           case ModelCall.Proceed(next) => chainModelCalls(next, tail)

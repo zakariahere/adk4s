@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.flows
 
 import adk4s.agents.{IncludeContents, InvocationContext, LlmAgent}
@@ -8,13 +26,13 @@ import cats.effect.IO
 import io.circe.Json
 
 /**
- * Builds the conversation history the model sees from the session's events. Ported from `Contents` (the
- * non-workflow path, which is what Python ADK's `contents.py` does):
+ * Builds the conversation history the model sees from the session's events. Ported from `Contents` (the non-workflow
+ * path, which is what Python ADK's `contents.py` does):
  *
  *   - events of other branches, events without visible content and partial events are left out;
  *   - another agent's turns are retold as user-role context, fenced so that the model reads them as data;
- *   - function responses are moved next to the calls they answer, including responses that came later
- *     (long-running tools).
+ *   - function responses are moved next to the calls they answer, including responses that came later (long-running
+ *     tools).
  */
 object Contents extends RequestProcessor {
 
@@ -29,7 +47,7 @@ object Contents extends RequestProcessor {
 
   def getContents(branch: Option[String], events: List[Event], agentName: String): List[Content] = {
     val filtered = events.filter(e => !e.isPartial && include(branch, e))
-    val retold   = filtered.flatMap(e => if (isOtherAgentReply(agentName, e)) convertForeignEvent(e).toList else List(e))
+    val retold = filtered.flatMap(e => if (isOtherAgentReply(agentName, e)) convertForeignEvent(e).toList else List(e))
     val arranged = rearrangeForAsyncResponses(rearrangeForLatestResponse(retold))
     arranged.flatMap(_.content)
   }
@@ -64,9 +82,9 @@ object Contents extends RequestProcessor {
   /** Retells another agent's event as user-role context. Ported from `Contents.convertForeignEvent`. */
   def convertForeignEvent(event: Event): Option[Event] =
     event.content match {
-      case None                         => Some(event)
-      case Some(c) if c.parts.isEmpty   => Some(event)
-      case Some(c) =>
+      case None                       => Some(event)
+      case Some(c) if c.parts.isEmpty => Some(event)
+      case Some(c)                    =>
         val author = event.author
         val retold = c.parts.flatMap { part =>
           if (part.isThought) Nil
@@ -105,9 +123,8 @@ object Contents extends RequestProcessor {
   private def callIds(event: Event): Set[String]     = event.functionCalls.flatMap(_.id).toSet
 
   /**
-   * When the latest event answers calls made earlier than the previous event (an async response), drops what
-   * happened in between and puts the responses right after their calls. Ported from
-   * `rearrangeEventsForLatestFunctionResponse`.
+   * When the latest event answers calls made earlier than the previous event (an async response), drops what happened
+   * in between and puts the responses right after their calls. Ported from `rearrangeEventsForLatestFunctionResponse`.
    */
   def rearrangeForLatestResponse(events: List[Event]): List[Event] =
     if (events.size < 2) events
@@ -119,9 +136,9 @@ object Contents extends RequestProcessor {
       else {
         val callIndex = events.indices.reverse.drop(1).find(i => callIds(events(i)).exists(answered.contains))
         callIndex match {
-          case None => events // nothing to rearrange: the call is not in this history
+          case None      => events // nothing to rearrange: the call is not in this history
           case Some(idx) =>
-            val allIds = callIds(events(idx))
+            val allIds  = callIds(events(idx))
             val between = events.slice(idx + 1, events.size - 1).filter { e =>
               e.functionResponses.headOption.flatMap(_.id).exists(allIds.contains)
             }
@@ -130,10 +147,14 @@ object Contents extends RequestProcessor {
       }
     }
 
-  /** Puts every function response right after its call. Ported from `rearrangeEventsForAsyncFunctionResponsesInHistory`. */
+  /**
+   * Puts every function response right after its call. Ported from `rearrangeEventsForAsyncFunctionResponsesInHistory`.
+   */
   def rearrangeForAsyncResponses(events: List[Event]): List[Event] = {
     val indexed       = events.toVector
-    val responseIndex = indexed.zipWithIndex.flatMap { case (e, i) => e.functionResponses.flatMap(_.id).map(_ -> i) }.toMap
+    val responseIndex = indexed.zipWithIndex.flatMap { case (e, i) =>
+      e.functionResponses.flatMap(_.id).map(_ -> i)
+    }.toMap
     events.flatMap { event =>
       if (event.functionResponses.nonEmpty) Nil
       else if (event.functionCalls.nonEmpty) {
@@ -150,8 +171,8 @@ object Contents extends RequestProcessor {
   /** One event holding the responses of `events`, a later response replacing an earlier one with the same id. */
   private def mergeResponseEvents(events: List[Event]): Event =
     events match {
-      case Nil         => throw new IllegalArgumentException("No function response events to merge.")
-      case head :: Nil => head
+      case Nil          => throw new IllegalArgumentException("No function response events to merge.")
+      case head :: Nil  => head
       case head :: tail =>
         val parts = tail.foldLeft(head.content.fold(Vector.empty[Part])(_.parts.toVector)) { (acc, e) =>
           e.content.fold(acc)(_.parts.foldLeft(acc) { (ps, p) =>

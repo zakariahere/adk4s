@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.memory
 
 import adk4s.sessions.Session
@@ -19,8 +37,8 @@ trait BaseMemoryService {
 }
 
 /**
- * Keyword memory in memory, for prototyping. Ported from `InMemoryMemoryService`: an event matches when it shares
- * at least one word with the query, case-insensitively.
+ * Keyword memory in memory, for prototyping. Ported from `InMemoryMemoryService`: an event matches when it shares at
+ * least one word with the query, case-insensitively.
  */
 final class InMemoryMemoryService private (store: Ref[IO, Map[(String, String), Map[String, Session]]])
     extends BaseMemoryService {
@@ -34,7 +52,7 @@ final class InMemoryMemoryService private (store: Ref[IO, Map[(String, String), 
   def searchMemory(appName: String, userId: String, query: String): IO[SearchMemoryResponse] =
     store.get.map { m =>
       val queryWords = InMemoryMemoryService.words(query)
-      val entries = for {
+      val entries    = for {
         session <- m.getOrElse((appName, userId), Map.empty).values.toList.sortBy(_.lastUpdateTime)
         event   <- session.events.toList
         content <- event.content.toList

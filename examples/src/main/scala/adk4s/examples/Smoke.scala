@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 adk4s contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.examples
 
 import adk4s.agents.{RunConfig, StreamingMode}
@@ -8,8 +24,8 @@ import cats.effect.{ExitCode, IO, IOApp}
 import cats.syntax.all._
 
 /**
- * A scripted, non-interactive conversation with the TravelDesk agents on an OpenAI-compatible server, printing
- * every event: a quick end-to-end check of a model.
+ * A scripted, non-interactive conversation with the TravelDesk agents on an OpenAI-compatible server, printing every
+ * event: a quick end-to-end check of a model.
  *
  * `sbt "examples/runMain adk4s.examples.Smoke http://127.0.0.1:8080/v1 my-model @messages.txt"`
  */
@@ -27,7 +43,7 @@ object Smoke extends IOApp {
           for {
             runner  <- InMemoryRunner(TravelDesk.deskAgent(llm), appName = "smoke")
             session <- runner.sessionService.createSession(runner.appName, "u")
-            _ <- messages.traverse_ { message =>
+            _       <- messages.traverse_ { message =>
               IO.println(s"\n>>> $message") *>
                 runner
                   .runAsync("u", session.id, Content.user(message), RunConfig(streamingMode = StreamingMode.Sse))
@@ -37,8 +53,14 @@ object Smoke extends IOApp {
                       val parts = e.content.toList.flatMap(_.parts).map { p =>
                         if (p.isThought) s"(thought: ${p.text.getOrElse("").length} chars)"
                         else
-                          p.functionCall.map(c => s"CALL ${c.name}(${io.circe.Json.fromJsonObject(c.args).noSpaces}) id=${c.id.getOrElse("")}")
-                            .orElse(p.functionResponse.map(r => s"RESPONSE ${r.name} -> ${io.circe.Json.fromJsonObject(r.response).noSpaces}"))
+                          p.functionCall
+                            .map(c =>
+                              s"CALL ${c.name}(${io.circe.Json.fromJsonObject(c.args).noSpaces}) id=${c.id.getOrElse("")}"
+                            )
+                            .orElse(
+                              p.functionResponse
+                                .map(r => s"RESPONSE ${r.name} -> ${io.circe.Json.fromJsonObject(r.response).noSpaces}")
+                            )
                             .getOrElse(p.text.getOrElse(""))
                       }
                       val extras = List(

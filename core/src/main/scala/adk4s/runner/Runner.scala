@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.runner
 
 import adk4s.agents._
@@ -17,8 +35,8 @@ import io.circe.Json
 /**
  * Runs an agent tree against stored sessions. Ported from `Runner`.
  *
- * One call to [[runAsync]] is one invocation: the user's message is appended to the session, the agent that
- * should answer is found, and its events are persisted (all but partial ones) as the caller pulls them.
+ * One call to [[runAsync]] is one invocation: the user's message is appended to the session, the agent that should
+ * answer is found, and its events are persisted (all but partial ones) as the caller pulls them.
  */
 final class Runner(
     val appName: String,
@@ -86,7 +104,12 @@ final class Runner(
     }
 
   /** Runs to the end and returns every event. */
-  def run(userId: String, sessionId: String, newMessage: Content, runConfig: RunConfig = RunConfig.default): IO[List[Event]] =
+  def run(
+      userId: String,
+      sessionId: String,
+      newMessage: Content,
+      runConfig: RunConfig = RunConfig.default
+  ): IO[List[Event]] =
     runAsync(userId, sessionId, newMessage, runConfig).compile.toList
 
   private def prepare(
@@ -99,9 +122,11 @@ final class Runner(
   ): IO[InvocationContext] =
     for {
       tree    <- IO.fromEither(AgentTree(agent).left.map(new IllegalArgumentException(_)))
-      session <- sessionService.getSession(appName, userId, sessionId).flatMap(
-        IO.fromOption(_)(SessionNotFound(appName, userId, sessionId))
-      )
+      session <- sessionService
+        .getSession(appName, userId, sessionId)
+        .flatMap(
+          IO.fromOption(_)(SessionNotFound(appName, userId, sessionId))
+        )
       invocationId <- UUIDGen[IO].randomUUID.map(u => s"e-$u")
       sessionRef   <- Ref.of[IO, Session](session)
       ended        <- Ref.of[IO, Boolean](false)
@@ -121,7 +146,7 @@ final class Runner(
         endInvocationRef = ended,
         llmCallsRef = llmCalls
       )
-      message <- pluginManager.onUserMessage(base, newMessage).map(_.getOrElse(newMessage))
+      message   <- pluginManager.onUserMessage(base, newMessage).map(_.getOrElse(newMessage))
       userEvent <- (UUIDGen[IO].randomUUID, Clock[IO].realTime).tupled.map { case (id, now) =>
         Event(
           id = id.toString,
@@ -140,8 +165,8 @@ final class Runner(
 object Runner {
 
   /**
-   * Persists `event` and makes the stored session the live one, keeping the `temp:` state of the invocation,
-   * which the session service does not store.
+   * Persists `event` and makes the stored session the live one, keeping the `temp:` state of the invocation, which the
+   * session service does not store.
    */
   private[adk4s] def append(ctx: InvocationContext, event: Event): IO[Unit] =
     if (event.isPartial) IO.unit
@@ -158,21 +183,24 @@ object Runner {
 
   /**
    * The agent that should answer the latest message. Ported from `Runner.findAgentToRun`: the agent whose call a
-   * function response answers; else the latest agent to speak, if the conversation can come back to it from the
-   * root (every agent on the way is an `LlmAgent` that allows transfer to its parent); else the root.
+   * function response answers; else the latest agent to speak, if the conversation can come back to it from the root
+   * (every agent on the way is an `LlmAgent` that allows transfer to its parent); else the root.
    */
   def findAgentToRun(session: Session, tree: AgentTree): BaseAgent = {
-    val events = session.events
+    val events         = session.events
     val answeredCaller = events.lastOption.filter(_.functionResponses.nonEmpty).flatMap { last =>
       val ids = last.functionResponses.flatMap(_.id).toSet
-      events.reverseIterator.drop(1).find(_.functionCalls.exists(_.id.exists(ids.contains))).flatMap(e => tree.find(e.author))
+      events.reverseIterator
+        .drop(1)
+        .find(_.functionCalls.exists(_.id.exists(ids.contains)))
+        .flatMap(e => tree.find(e.author))
     }
     answeredCaller.getOrElse {
       events.reverseIterator
         .filter(_.author != Role.User)
         .map(e => tree.find(e.author))
         .collectFirst {
-          case Some(a) if a eq tree.root               => a
+          case Some(a) if a eq tree.root                  => a
           case Some(a) if transferableAcrossTree(a, tree) => a
         }
         .getOrElse(tree.root)
@@ -186,7 +214,10 @@ object Runner {
     }
 }
 
-/** A runner with in-memory session, artifact and memory services, for tests and local runs. Ported from `InMemoryRunner`. */
+/**
+ * A runner with in-memory session, artifact and memory services, for tests and local runs. Ported from
+ * `InMemoryRunner`.
+ */
 object InMemoryRunner {
   def apply(
       agent: BaseAgent,

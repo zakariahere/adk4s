@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s
 
 import adk4s.artifacts.InMemoryArtifactService
@@ -13,12 +31,23 @@ import munit.CatsEffectSuite
 class ServicesSuite extends CatsEffectSuite {
 
   private def ev(id: String, author: String, content: Content, delta: Map[String, Json] = Map.empty, ts: Long = 0L) =
-    Event(id = id, invocationId = "inv", author = author, content = Some(content), actions = EventActions(stateDelta = delta), timestamp = ts)
+    Event(
+      id = id,
+      invocationId = "inv",
+      author = author,
+      content = Some(content),
+      actions = EventActions(stateDelta = delta),
+      timestamp = ts
+    )
 
   test("app: and user: state are shared across sessions; session state is not") {
     for {
       svc <- InMemorySessionService.create
-      s1  <- svc.createSession("app", "u1", Map("app:theme" -> "dark".asJson, "user:lang" -> "fr".asJson, "own" -> 1.asJson))
+      s1  <- svc.createSession(
+        "app",
+        "u1",
+        Map("app:theme" -> "dark".asJson, "user:lang" -> "fr".asJson, "own" -> 1.asJson)
+      )
       s2  <- svc.createSession("app", "u1")
       s3  <- svc.createSession("app", "u2")
       _   <- svc.appendEvent(s2, ev("e1", "user", Content.user("x"), Map("user:lang" -> "en".asJson)))
@@ -33,11 +62,11 @@ class ServicesSuite extends CatsEffectSuite {
 
   test("a null in a state delta removes the key; getSession can trim history") {
     for {
-      svc <- InMemorySessionService.create
-      s   <- svc.createSession("app", "u", Map("k" -> 1.asJson))
-      s1  <- svc.appendEvent(s, ev("e1", "user", Content.user("a"), Map("k" -> Json.Null), ts = 10))
-      _   <- svc.appendEvent(s1, ev("e2", "user", Content.user("b"), ts = 20))
-      last <- svc.getSession("app", "u", s.id, GetSessionConfig(numRecentEvents = Some(1)))
+      svc   <- InMemorySessionService.create
+      s     <- svc.createSession("app", "u", Map("k" -> 1.asJson))
+      s1    <- svc.appendEvent(s, ev("e1", "user", Content.user("a"), Map("k" -> Json.Null), ts = 10))
+      _     <- svc.appendEvent(s1, ev("e2", "user", Content.user("b"), ts = 20))
+      last  <- svc.getSession("app", "u", s.id, GetSessionConfig(numRecentEvents = Some(1)))
       after <- svc.getSession("app", "u", s.id, GetSessionConfig(afterTimestamp = Some(15)))
     } yield {
       assertEquals(s1.state.get("k"), None)
@@ -48,10 +77,10 @@ class ServicesSuite extends CatsEffectSuite {
 
   test("artifacts are versioned; user: artifacts are shared across sessions") {
     for {
-      svc <- InMemoryArtifactService.create
-      v0  <- svc.saveArtifact("app", "u", "s1", "report.txt", Part.text("v0"))
-      v1  <- svc.saveArtifact("app", "u", "s1", "report.txt", Part.text("v1"))
-      _   <- svc.saveArtifact("app", "u", "s1", "user:profile", Part.text("p"))
+      svc    <- InMemoryArtifactService.create
+      v0     <- svc.saveArtifact("app", "u", "s1", "report.txt", Part.text("v0"))
+      v1     <- svc.saveArtifact("app", "u", "s1", "report.txt", Part.text("v1"))
+      _      <- svc.saveArtifact("app", "u", "s1", "user:profile", Part.text("p"))
       latest <- svc.loadArtifact("app", "u", "s1", "report.txt")
       first  <- svc.loadArtifact("app", "u", "s1", "report.txt", Some(0))
       shared <- svc.loadArtifact("app", "u", "s2", "user:profile")
@@ -92,7 +121,11 @@ class ServicesSuite extends CatsEffectSuite {
     val call  = ev("1", "a", Content(Some(Role.Model), List(Part.functionCall("slow", JsonObject.empty, Some("c1")))))
     val other = ev("2", "user", Content.user("still there?"))
     val reply = ev("3", "a", Content.model("waiting"))
-    val resp  = ev("4", "user", Content(Some(Role.User), List(Part.functionResponse("slow", JsonObject("ok" -> Json.True), Some("c1")))))
+    val resp  = ev(
+      "4",
+      "user",
+      Content(Some(Role.User), List(Part.functionResponse("slow", JsonObject("ok" -> Json.True), Some("c1"))))
+    )
     val contents = Contents.getContents(None, List(call, other, reply, resp), "a")
     assertEquals(contents.size, 2)
     assertEquals(contents(1).functionResponses.flatMap(_.id), List("c1"))

@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.tools
 
 import adk4s.agents.{BaseAgent, LlmAgent, StreamingMode}
@@ -14,9 +32,9 @@ import io.circe.{Json, JsonObject}
 /**
  * `transfer_to_agent`, which the flow offers to agents that have transfer targets. Ported from `AgentTransfer`.
  *
- * Unlike upstream, the target must be one the calling agent may transfer to (its sub-agents, and its parent and
- * peers unless disallowed). Any other name, which a confused or manipulated model could produce, comes back as
- * an error response and transfers nothing.
+ * Unlike upstream, the target must be one the calling agent may transfer to (its sub-agents, and its parent and peers
+ * unless disallowed). Any other name, which a confused or manipulated model could produce, comes back as an error
+ * response and transfers nothing.
  */
 object TransferToAgentTool {
   val Name = "transfer_to_agent"
@@ -29,15 +47,19 @@ object TransferToAgentTool {
       |according to the agent's description.""".stripMargin,
     Schema.obj("agent_name" -> Schema.string("the agent name to transfer to."))("agent_name")
   ) { (args, ctx) =>
-    val ictx = ctx.invocationContext
+    val ictx    = ctx.invocationContext
     val allowed = ictx.agent match {
       case a: LlmAgent => a.transferTargets(ictx.tree).map(_.name)
       case _           => Nil
     }
     args("agent_name").flatMap(_.asString) match {
       case Some(agent) if allowed.contains(agent) => ctx.transferToAgent(agent).as(JsonObject.empty)
-      case Some(agent) =>
-        IO.pure(JsonObject("error" -> Json.fromString(s"Cannot transfer to '$agent'. Available agents: ${allowed.mkString(", ")}.")))
+      case Some(agent)                            =>
+        IO.pure(
+          JsonObject(
+            "error" -> Json.fromString(s"Cannot transfer to '$agent'. Available agents: ${allowed.mkString(", ")}.")
+          )
+        )
       case None => IO.pure(JsonObject("error" -> Json.fromString("agent_name is required.")))
     }
   }
@@ -73,11 +95,11 @@ object LoadMemoryTool {
 }
 
 /**
- * Wraps an agent as a tool: the model calls it like a function and gets its final answer back, while the
- * conversation stays with the calling agent (unlike a transfer). Ported from `AgentTool`.
+ * Wraps an agent as a tool: the model calls it like a function and gets its final answer back, while the conversation
+ * stays with the calling agent (unlike a transfer). Ported from `AgentTool`.
  *
- * The agent runs in a fresh in-memory session seeded with the caller's state; its state changes are copied back
- * to the caller. The argument is `request` (text), or the agent's `inputSchema` when it has one.
+ * The agent runs in a fresh in-memory session seeded with the caller's state; its state changes are copied back to the
+ * caller. The argument is `request` (text), or the agent's `inputSchema` when it has one.
  *
  * @param skipSummarization
  *   end the caller's turn with the agent's answer instead of letting the caller's model summarize it
@@ -145,7 +167,8 @@ final case class AgentTool(agent: BaseAgent, skipSummarization: Boolean = false)
       content <- last.get
     } yield {
       val merged = content.fold("")(_.parts.filterNot(_.isThought).flatMap(_.text).mkString("\n"))
-      if (outputSchema.isDefined) parse(merged).toOption.flatMap(_.asObject).getOrElse(JsonObject("result" -> Json.fromString(merged)))
+      if (outputSchema.isDefined)
+        parse(merged).toOption.flatMap(_.asObject).getOrElse(JsonObject("result" -> Json.fromString(merged)))
       else JsonObject("result" -> Json.fromString(merged))
     }
   }

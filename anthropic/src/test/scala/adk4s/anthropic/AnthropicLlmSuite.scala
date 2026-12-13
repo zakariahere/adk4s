@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 adk4s contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.anthropic
 
 import adk4s.agents.{LlmAgent, RunConfig, StreamingMode}
@@ -17,7 +33,9 @@ class AnthropicLlmSuite extends CatsEffectSuite {
     "get_weather",
     "Returns the weather in a city.",
     Schema.obj("city" -> Schema.string("The city"))("city")
-  )((args, _) => IO.pure(JsonObject("forecast" -> s"Sunny in ${args("city").flatMap(_.asString).getOrElse("?")}".asJson)))
+  )((args, _) =>
+    IO.pure(JsonObject("forecast" -> s"Sunny in ${args("city").flatMap(_.asString).getOrElse("?")}".asJson))
+  )
 
   private def run(agent: LlmAgent, text: String, config: RunConfig = RunConfig.default) =
     for {
@@ -33,8 +51,11 @@ class AnthropicLlmSuite extends CatsEffectSuite {
         ClaudeReplies.text("Sunny in Paris today.")
       )
       claude = AnthropicLlm(model, Model.ClaudeOpus5_5)
-      events <- run(LlmAgent("weather", model = Some(claude), instruction = "Be brief.", tools = List(weather)), "Paris?")
-      sent   <- model.requests
+      events <- run(
+        LlmAgent("weather", model = Some(claude), instruction = "Be brief.", tools = List(weather)),
+        "Paris?"
+      )
+      sent <- model.requests
     } yield {
       assertEquals(events.head.functionCalls.map(_.id), List(Some("toolu_1")))
       assertEquals(events.last.text, "Sunny in Paris today.")
@@ -57,7 +78,11 @@ class AnthropicLlmSuite extends CatsEffectSuite {
   test("streaming yields partial text chunks then the complete reply") {
     for {
       model  <- ScriptedModel.of[IO](ClaudeReplies.text("Hello there"))
-      events <- run(LlmAgent("s", model = Some(AnthropicLlm(model, Model.ClaudeHaiku5_5))), "hi", RunConfig(streamingMode = StreamingMode.Sse))
+      events <- run(
+        LlmAgent("s", model = Some(AnthropicLlm(model, Model.ClaudeHaiku5_5))),
+        "hi",
+        RunConfig(streamingMode = StreamingMode.Sse)
+      )
     } yield {
       assert(events.exists(_.isPartial))
       assertEquals(events.last.text, "Hello there")

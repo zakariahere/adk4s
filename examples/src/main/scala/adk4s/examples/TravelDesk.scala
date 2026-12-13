@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 adk4s contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.examples
 
 import adk4s.agents.{LlmAgent, RunConfig, StreamingMode}
@@ -12,8 +28,8 @@ import cats.effect.{ExitCode, IO, IOApp, Resource}
 import io.circe.{Decoder, Json}
 
 /**
- * A small multi-agent desk on Claude: a coordinator that hands weather questions to a specialist (transfer) and
- * asks a copywriter for taglines (agent as a tool).
+ * A small multi-agent desk on Claude: a coordinator that hands weather questions to a specialist (transfer) and asks a
+ * copywriter for taglines (agent as a tool).
  *
  *   - `sbt examples/run`: on Claude; needs ANTHROPIC_API_KEY
  *   - `sbt "examples/run openai"`: on OpenAI or a compatible server; needs OPENAI_MODEL, and OPENAI_API_KEY and/or
@@ -41,8 +57,10 @@ object TravelDesk extends IOApp {
       case Some("openai") =>
         for {
           config <- Resource.eval(OpenAiConfig.fromEnv)
-          name <- Resource.eval(
-            IO.fromOption(sys.env.get("OPENAI_MODEL").filter(_.nonEmpty))(new IllegalArgumentException("Set OPENAI_MODEL."))
+          name   <- Resource.eval(
+            IO.fromOption(sys.env.get("OPENAI_MODEL").filter(_.nonEmpty))(
+              new IllegalArgumentException("Set OPENAI_MODEL.")
+            )
           )
           llm <- OpenAiLlm.resource(config, name)
         } yield llm
@@ -50,16 +68,19 @@ object TravelDesk extends IOApp {
     }
 
   def run(args: List[String]): IO[ExitCode] =
-    model(args.headOption).use { (llm: BaseLlm) =>
-      IO.println(s"Model: ${llm.model}") *> desk(llm)
-    }.as(ExitCode.Success)
+    model(args.headOption)
+      .use { (llm: BaseLlm) =>
+        IO.println(s"Model: ${llm.model}") *> desk(llm)
+      }
+      .as(ExitCode.Success)
 
   /** The agents of the desk, all on `llm`. */
   def deskAgent(llm: BaseLlm): LlmAgent = {
     val weather = LlmAgent(
       "weather_agent",
       description = "Answers questions about the weather in a city.",
-      instruction = "Use get_weather to answer weather questions, in one sentence. For anything else, transfer back to travel_desk.",
+      instruction =
+        "Use get_weather to answer weather questions, in one sentence. For anything else, transfer back to travel_desk.",
       tools = List(weatherTool),
       outputKey = Some("last_forecast")
     )

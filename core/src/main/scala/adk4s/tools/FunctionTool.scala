@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.tools
 
 import adk4s.types.{FunctionDeclaration, Schema}
@@ -6,8 +24,8 @@ import io.circe.syntax._
 import io.circe.{Decoder, Encoder, Json, JsonObject}
 
 /**
- * A tool backed by a Scala function. Ported from `FunctionTool`, which builds the declaration from a Java method
- * by reflection. Here the arguments are a circe-decodable type and the schema is given explicitly (see
+ * A tool backed by a Scala function. Ported from `FunctionTool`, which builds the declaration from a Java method by
+ * reflection. Here the arguments are a circe-decodable type and the schema is given explicitly (see
  * [[adk4s.types.Schema]]), which works the same on Scala 2.13 and 3.
  *
  * {{{
@@ -20,9 +38,8 @@ import io.circe.{Decoder, Encoder, Json, JsonObject}
  * )(args => IO.pure(Json.obj("forecast" -> Json.fromString("Sunny in " + args.city))))
  * }}}
  *
- * A result that encodes to a JSON object is the function response; any other value is wrapped as
- * `{"result": value}`, as upstream. Arguments that do not decode are reported to the model as an error result so
- * that it can call again.
+ * A result that encodes to a JSON object is the function response; any other value is wrapped as `{"result": value}`,
+ * as upstream. Arguments that do not decode are reported to the model as an error result so that it can call again.
  */
 final class FunctionTool private (
     val name: String,
@@ -64,7 +81,7 @@ object FunctionTool {
   ): FunctionTool =
     raw(name, description, parameters) { (args, ctx) =>
       Json.fromJsonObject(args).as[A] match {
-        case Right(a) => f(a, ctx).map(b => toResponse(b.asJson))
+        case Right(a)  => f(a, ctx).map(b => toResponse(b.asJson))
         case Left(err) =>
           IO.pure(
             JsonObject(

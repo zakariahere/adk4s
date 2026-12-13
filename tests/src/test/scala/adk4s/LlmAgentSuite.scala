@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s
 
 import adk4s.Fixtures._
@@ -36,7 +54,10 @@ class LlmAgentSuite extends CatsEffectSuite {
   test("a tool call runs the tool, sends its response back, and ends on the model's answer") {
     for {
       cities <- Ref.of[IO, List[String]](Nil)
-      llm    <- ScriptedLlm.of(Replies.call("get_weather", JsonObject("city" -> "Paris".asJson)), Replies.text("It is sunny."))
+      llm    <- ScriptedLlm.of(
+        Replies.call("get_weather", JsonObject("city" -> "Paris".asJson)),
+        Replies.text("It is sunny.")
+      )
       h      <- Harness(LlmAgent("weather", model = Some(llm), tools = List(weatherTool(cities))))
       events <- h.send("Weather in Paris?")
       sent   <- llm.requests
@@ -61,7 +82,7 @@ class LlmAgentSuite extends CatsEffectSuite {
   test("parallel calls in one reply are answered together, in call order") {
     for {
       cities <- Ref.of[IO, List[String]](Nil)
-      llm <- ScriptedLlm.of(
+      llm    <- ScriptedLlm.of(
         Replies.calls(
           ("get_weather", JsonObject("city" -> "Paris".asJson), Some("c1")),
           ("get_weather", JsonObject("city" -> "Rome".asJson), Some("c2"))
@@ -79,8 +100,11 @@ class LlmAgentSuite extends CatsEffectSuite {
   test("invalid arguments and unknown tools come back to the model as errors") {
     for {
       cities <- Ref.of[IO, List[String]](Nil)
-      llm <- ScriptedLlm.of(
-        Replies.calls(("get_weather", JsonObject("town" -> "Paris".asJson), Some("c1")), ("nope", JsonObject.empty, Some("c2"))),
+      llm    <- ScriptedLlm.of(
+        Replies.calls(
+          ("get_weather", JsonObject("town" -> "Paris".asJson), Some("c1")),
+          ("nope", JsonObject.empty, Some("c2"))
+        ),
         Replies.text("Sorry.")
       )
       h      <- Harness(LlmAgent("weather", model = Some(llm), tools = List(weatherTool(cities))))
@@ -96,12 +120,17 @@ class LlmAgentSuite extends CatsEffectSuite {
 
   test("outputKey saves the final answer to state; {key} reads state into instructions") {
     for {
-      llm    <- ScriptedLlm.of(Replies.text("Paris"))
-      agent   = LlmAgent("capital", model = Some(llm), instruction = "Country: {country}. Mood: {mood?}.", outputKey = Some("answer"))
-      h      <- Harness(agent, state = Map("country" -> "France".asJson))
-      _      <- h.send("Capital?")
-      s      <- h.session
-      sent   <- llm.requests
+      llm <- ScriptedLlm.of(Replies.text("Paris"))
+      agent = LlmAgent(
+        "capital",
+        model = Some(llm),
+        instruction = "Country: {country}. Mood: {mood?}.",
+        outputKey = Some("answer")
+      )
+      h    <- Harness(agent, state = Map("country" -> "France".asJson))
+      _    <- h.send("Capital?")
+      s    <- h.session
+      sent <- llm.requests
     } yield {
       assertEquals(s.state.get("answer"), Some(Json.fromString("Paris")))
       assertEquals(sent.head.config.systemInstruction.map(_.take(24)), Some("Country: France. Mood: ."))
@@ -139,8 +168,8 @@ class LlmAgentSuite extends CatsEffectSuite {
       } yield JsonObject("ok" -> true.asJson)
     }
     for {
-      llm <- ScriptedLlm.of(Replies.call("bump"), Replies.text("done"))
-      h   <- Harness(LlmAgent("c", model = Some(llm), tools = List(counter)), state = Map("count" -> 41.asJson))
+      llm    <- ScriptedLlm.of(Replies.call("bump"), Replies.text("done"))
+      h      <- Harness(LlmAgent("c", model = Some(llm), tools = List(counter)), state = Map("count" -> 41.asJson))
       events <- h.send("bump")
       s      <- h.session
     } yield {
@@ -152,12 +181,16 @@ class LlmAgentSuite extends CatsEffectSuite {
   }
 
   test("a long-running tool pauses the turn; its later response resumes the same agent") {
-    val approve = FunctionTool.raw("ask_approval", "Asks a human to approve.")((_, _) => IO.pure(JsonObject.empty)).asLongRunning
+    val approve =
+      FunctionTool.raw("ask_approval", "Asks a human to approve.")((_, _) => IO.pure(JsonObject.empty)).asLongRunning
     for {
-      llm <- ScriptedLlm.of(Replies.call("ask_approval", id = Some("call-1")), Replies.text("Approved, booking it."))
-      h   <- Harness(LlmAgent("booker", model = Some(llm), tools = List(approve)))
+      llm   <- ScriptedLlm.of(Replies.call("ask_approval", id = Some("call-1")), Replies.text("Approved, booking it."))
+      h     <- Harness(LlmAgent("booker", model = Some(llm), tools = List(approve)))
       first <- h.send("Book it")
-      response = Content(Some(Role.User), List(Part.functionResponse("ask_approval", JsonObject("approved" -> true.asJson), Some("call-1"))))
+      response = Content(
+        Some(Role.User),
+        List(Part.functionResponse("ask_approval", JsonObject("approved" -> true.asJson), Some("call-1")))
+      )
       second <- h.sendContent(response)
       sent   <- llm.requests
     } yield {
@@ -195,9 +228,9 @@ class LlmAgentSuite extends CatsEffectSuite {
   test("a model error is raised, unless an on-model-error callback answers instead") {
     val boom = new RuntimeException("overloaded")
     for {
-      failing <- ScriptedLlm.scripted(Left(boom))
-      h1      <- Harness(LlmAgent("a", model = Some(failing)))
-      r1      <- h1.send("hi").attempt
+      failing  <- ScriptedLlm.scripted(Left(boom))
+      h1       <- Harness(LlmAgent("a", model = Some(failing)))
+      r1       <- h1.send("hi").attempt
       failing2 <- ScriptedLlm.scripted(Left(boom))
       agent = LlmAgent(
         "a",
@@ -215,8 +248,8 @@ class LlmAgentSuite extends CatsEffectSuite {
   test("a sub-agent without a model uses its ancestor's") {
     for {
       llm <- ScriptedLlm.of(Replies.transfer("child"), Replies.text("from child"))
-      child  = LlmAgent("child", description = "answers")
-      root   = LlmAgent("root", model = Some(llm), subAgents = List(child))
+      child = LlmAgent("child", description = "answers")
+      root  = LlmAgent("root", model = Some(llm), subAgents = List(child))
       h      <- Harness(root)
       events <- h.send("hi")
     } yield assertEquals(events.last.author, "child")

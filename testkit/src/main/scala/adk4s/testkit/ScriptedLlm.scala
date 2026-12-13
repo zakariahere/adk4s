@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 adk4s contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.testkit
 
 import adk4s.models.{BaseLlm, LlmRequest, LlmResponse}
@@ -7,8 +23,8 @@ import fs2.Stream
 import io.circe.JsonObject
 
 /**
- * A model that answers each call with the next scripted reply and records every request it receives. For testing
- * agents with no network and no key.
+ * A model that answers each call with the next scripted reply and records every request it receives. For testing agents
+ * with no network and no key.
  *
  * {{{
  * for {
@@ -19,8 +35,8 @@ import io.circe.JsonObject
  * } yield ...
  * }}}
  *
- * A reply is a list of responses: one for a plain call, several (partial chunks then a final one) to imitate
- * streaming. A `Left` fails the call.
+ * A reply is a list of responses: one for a plain call, several (partial chunks then a final one) to imitate streaming.
+ * A `Left` fails the call.
  */
 final class ScriptedLlm private (
     val model: String,
@@ -29,15 +45,20 @@ final class ScriptedLlm private (
 ) extends BaseLlm {
 
   def generateContent(request: LlmRequest, stream: Boolean): Stream[IO, LlmResponse] =
-    Stream.eval(seen.update(_ :+ request) *> script.modify {
-      case head :: tail => (tail, Some(head))
-      case Nil          => (Nil, None)
-    }).flatMap {
-      case Some(Right(responses)) => Stream.emits(if (stream) responses else responses.filterNot(_.partial.contains(true)))
-      case Some(Left(error))      => Stream.raiseError[IO](error)
-      case None =>
-        Stream.raiseError[IO](new IllegalStateException(s"ScriptedLlm has no reply left for request #${request.contents.size}"))
-    }
+    Stream
+      .eval(seen.update(_ :+ request) *> script.modify {
+        case head :: tail => (tail, Some(head))
+        case Nil          => (Nil, None)
+      })
+      .flatMap {
+        case Some(Right(responses)) =>
+          Stream.emits(if (stream) responses else responses.filterNot(_.partial.contains(true)))
+        case Some(Left(error)) => Stream.raiseError[IO](error)
+        case None              =>
+          Stream.raiseError[IO](
+            new IllegalStateException(s"ScriptedLlm has no reply left for request #${request.contents.size}")
+          )
+      }
 
   /** Every request received so far, in order. */
   def requests: IO[Vector[LlmRequest]] = seen.get
@@ -68,7 +89,9 @@ object Replies {
     calls((name, args, id))
 
   def calls(cs: (String, JsonObject, Option[String])*): LlmResponse =
-    LlmResponse(content = Some(Content(Some(Role.Model), cs.toList.map { case (n, a, id) => Part.functionCall(n, a, id) })))
+    LlmResponse(content =
+      Some(Content(Some(Role.Model), cs.toList.map { case (n, a, id) => Part.functionCall(n, a, id) }))
+    )
 
   def transfer(agentName: String): LlmResponse =
     call("transfer_to_agent", JsonObject("agent_name" -> io.circe.Json.fromString(agentName)))

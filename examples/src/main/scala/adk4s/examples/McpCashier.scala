@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 adk4s contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.examples
 
 import adk4s.agents.{LlmAgent, RunConfig, StreamingMode}
@@ -22,9 +38,9 @@ import scala.jdk.CollectionConverters._
 /**
  * An agent whose tools come from an MCP server, traced with OpenTelemetry.
  *
- * The example serves a small currency MCP server (whiskers) on http://127.0.0.1:8099/mcp, connects an
- * `McpToolset` to it over HTTP, and runs a scripted conversation on an OpenAI-compatible model. Spans go to the
- * console by default; set the usual `OTEL_*` variables to send them elsewhere (e.g.
+ * The example serves a small currency MCP server (whiskers) on http://127.0.0.1:8099/mcp, connects an `McpToolset` to
+ * it over HTTP, and runs a scripted conversation on an OpenAI-compatible model. Spans go to the console by default; set
+ * the usual `OTEL_*` variables to send them elsewhere (e.g.
  * `OTEL_TRACES_EXPORTER=otlp OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317`), and
  * `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=true` to record prompts and tool results.
  *
@@ -51,8 +67,9 @@ object McpCashier extends IOApp {
             "Converts an amount from one currency to another at today's rate. Use it for any conversion.",
             JsonObject(
               "type"       -> "object".asJson,
-              "properties" -> Json.obj("amount" -> Json.obj("type" -> "number".asJson), "from" -> currencies, "to" -> currencies),
-              "required"   -> List("amount", "from", "to").asJson
+              "properties" -> Json
+                .obj("amount" -> Json.obj("type" -> "number".asJson), "from" -> currencies, "to" -> currencies),
+              "required" -> List("amount", "from", "to").asJson
             )
           ).withAnnotations(ToolAnnotations(readOnlyHint = Some(true)))
         ) { c =>
@@ -60,13 +77,18 @@ object McpCashier extends IOApp {
             case Some((from, to)) =>
               val value = BigDecimal(c.amount / from * to).setScale(2, BigDecimal.RoundingMode.HALF_UP)
               CallToolResult.structured(Json.obj("amount" -> value.asJson, "currency" -> c.to.asJson))
-            case None => CallToolResult.error(s"Unknown currency: use one of ${rates.keys.toList.sorted.mkString(", ")}.")
+            case None =>
+              CallToolResult.error(s"Unknown currency: use one of ${rates.keys.toList.sorted.mkString(", ")}.")
           })
         }
       )
       .withTool(
         ServerTool.simple[IO, JsonObject](
-          Tool("list_rates", "Lists today's rates against the euro. Use it to see which currencies exist.", Tool.NoArguments)
+          Tool(
+            "list_rates",
+            "Lists today's rates against the euro. Use it to see which currencies exist.",
+            Tool.NoArguments
+          )
             .withAnnotations(ToolAnnotations(readOnlyHint = Some(true)))
         )(_ => IO.pure(CallToolResult.structured(rates.asJson)))
       )
@@ -106,16 +128,18 @@ object McpCashier extends IOApp {
           for {
             runner  <- InMemoryRunner(cashier, appName = "cashier", telemetry = telemetry)
             session <- runner.sessionService.createSession(runner.appName, "u")
-            _ <- messages.traverse_ { message =>
+            _       <- messages.traverse_ { message =>
               IO.println(s"\n>>> $message") *>
                 runner
                   .runAsync("u", session.id, Content.user(message), RunConfig(streamingMode = StreamingMode.Sse))
                   .evalMap { e =>
                     if (e.isPartial) IO.unit
                     else {
-                      val calls     = e.functionCalls.map(c => s"CALL ${c.name}(${Json.fromJsonObject(c.args).noSpaces})")
-                      val responses = e.functionResponses.map(r => s"RESPONSE ${r.name} -> ${Json.fromJsonObject(r.response).noSpaces}")
-                      val text      = e.content.map(_.text).filter(_.nonEmpty).toList
+                      val calls = e.functionCalls.map(c => s"CALL ${c.name}(${Json.fromJsonObject(c.args).noSpaces})")
+                      val responses = e.functionResponses.map(r =>
+                        s"RESPONSE ${r.name} -> ${Json.fromJsonObject(r.response).noSpaces}"
+                      )
+                      val text = e.content.map(_.text).filter(_.nonEmpty).toList
                       IO.println(s"[${e.author}] ${(calls ++ responses ++ text).mkString(" | ")}")
                     }
                   }

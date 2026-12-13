@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.flows
 
 import adk4s.agents.{InvocationContext, LlmAgent, ReadonlyContext}
@@ -32,20 +50,21 @@ object Basic extends RequestProcessor {
 }
 
 /**
- * The global instruction of the root agent, then the agent's own, with `{state}` placeholders filled in. Ported
- * from `Instructions`.
+ * The global instruction of the root agent, then the agent's own, with `{state}` placeholders filled in. Ported from
+ * `Instructions`.
  */
 object Instructions extends RequestProcessor {
   def process(ctx: InvocationContext, agent: LlmAgent, request: LlmRequest): IO[(LlmRequest, List[Event])] = {
     val readonly = new ReadonlyContext(ctx)
-    val global = ctx.tree.root match {
-      case root: LlmAgent if root.globalInstruction.nonEmpty => InstructionTemplate.inject(root.globalInstruction, ctx).map(List(_))
-      case _                                                  => IO.pure(Nil)
+    val global   = ctx.tree.root match {
+      case root: LlmAgent if root.globalInstruction.nonEmpty =>
+        InstructionTemplate.inject(root.globalInstruction, ctx).map(List(_))
+      case _ => IO.pure(Nil)
     }
     val own = agent.instructionProvider match {
-      case Some(provider)                    => provider(readonly).map(List(_))
+      case Some(provider)                     => provider(readonly).map(List(_))
       case None if agent.instruction.nonEmpty => InstructionTemplate.inject(agent.instruction, ctx).map(List(_))
-      case None                              => IO.pure(Nil)
+      case None                               => IO.pure(Nil)
     }
     (global, own).mapN(_ ++ _).flatMap(is => RequestProcessor.pure(request.appendInstructions(is.filter(_.nonEmpty))))
   }
@@ -55,7 +74,8 @@ object Instructions extends RequestProcessor {
 object Identity extends RequestProcessor {
   def process(ctx: InvocationContext, agent: LlmAgent, request: LlmRequest): IO[(LlmRequest, List[Event])] = {
     val base = s"""You are an agent. Your internal name is "${agent.name}"."""
-    val text = if (agent.description.nonEmpty) s"""$base The description about you is "${agent.description}".""" else base
+    val text =
+      if (agent.description.nonEmpty) s"""$base The description about you is "${agent.description}".""" else base
     RequestProcessor.pure(request.appendInstruction(text))
   }
 }
@@ -74,8 +94,8 @@ object AgentTransfer extends RequestProcessor {
   }
 
   private def instructions(agent: LlmAgent, targets: List[adk4s.agents.BaseAgent], ctx: InvocationContext): String = {
-    val infos = targets.map(t => s"\nAgent name: ${t.name}\nAgent description: ${t.description}\n\n").mkString
-    val names = targets.map(t => s"`${t.name}`").sorted.mkString(", ")
+    val infos  = targets.map(t => s"\nAgent name: ${t.name}\nAgent description: ${t.description}\n\n").mkString
+    val names  = targets.map(t => s"`${t.name}`").sorted.mkString(", ")
     val parent = ctx.tree.parentOf(agent) match {
       case Some(p) if !agent.disallowTransferToParent =>
         s"\nIf neither you nor the other agents are best for the question, transfer to your parent agent ${p.name}.\n"
@@ -102,7 +122,7 @@ object AgentTransfer extends RequestProcessor {
 object ToolsProcessor extends RequestProcessor {
   def process(ctx: InvocationContext, agent: LlmAgent, request: LlmRequest): IO[(LlmRequest, List[Event])] =
     ToolContext.create(ctx).flatMap { tc =>
-      val readonly = new ReadonlyContext(ctx)
+      val readonly  = new ReadonlyContext(ctx)
       val withTools = agent.tools.foldLeftM(request)((r, t) => t.processLlmRequest(r, tc))
       withTools
         .flatMap { r =>
@@ -129,7 +149,9 @@ object InstructionTemplate {
         .traverse(m => replacement(m.matched, session.state, ctx).map(r => (m.start, m.end, r)))
         .map { replacements =>
           val sb   = new StringBuilder
-          val last = replacements.foldLeft(0) { case (pos, (start, end, r)) => sb.append(template.substring(pos, start)).append(r); end }
+          val last = replacements.foldLeft(0) { case (pos, (start, end, r)) =>
+            sb.append(template.substring(pos, start)).append(r); end
+          }
           sb.append(template.substring(last)).toString
         }
     }
@@ -141,7 +163,7 @@ object InstructionTemplate {
     if (name.startsWith("artifact.")) {
       val file = name.stripPrefix("artifact.")
       ctx.artifactService match {
-        case None => IO.raiseError(new IllegalStateException("Artifact service is not initialized."))
+        case None          => IO.raiseError(new IllegalStateException("Artifact service is not initialized."))
         case Some(service) =>
           service.loadArtifact(ctx.appName, ctx.userId, ctx.sessionId, file).flatMap {
             case Some(part)       => IO.pure(part.text.getOrElse(""))

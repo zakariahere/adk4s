@@ -1,11 +1,29 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.types
 
 import fs2.Chunk
 import io.circe.{Json, JsonObject}
 
 /**
- * The model-agnostic content model. Upstream uses `com.google.genai.types`; adk4s keeps the same shape (a
- * [[Content]] is a role and a list of [[Part]]s) so that model adapters translate at one seam.
+ * The model-agnostic content model. Upstream uses `com.google.genai.types`; adk4s keeps the same shape (a [[Content]]
+ * is a role and a list of [[Part]]s) so that model adapters translate at one seam.
  */
 final case class Content(role: Option[String], parts: List[Part]) {
 
@@ -47,7 +65,7 @@ final case class Part(
 }
 
 object Part {
-  def text(value: String): Part = Part(text = Some(value))
+  def text(value: String): Part                                      = Part(text = Some(value))
   def thought(value: String, signature: Option[String] = None): Part =
     Part(text = Some(value), thought = Some(true), thoughtSignature = signature)
   def functionCall(name: String, args: JsonObject, id: Option[String] = None): Part =
@@ -71,8 +89,8 @@ final case class Blob(mimeType: String, data: Chunk[Byte]) {
 final case class FileData(mimeType: Option[String], fileUri: String)
 
 /**
- * A function the model may call. `parameters` and `response` are JSON Schema documents (see [[Schema]]); model
- * adapters translate them to the provider's dialect.
+ * A function the model may call. `parameters` and `response` are JSON Schema documents (see [[Schema]]); model adapters
+ * translate them to the provider's dialect.
  */
 final case class FunctionDeclaration(
     name: String,
@@ -91,8 +109,8 @@ final case class UsageMetadata(
 )
 
 /**
- * Generation settings. Upstream reuses `GenerateContentConfig` from the GenAI SDK; this is the subset that is
- * portable across providers. Provider-specific settings go in `extra`, which an adapter may read.
+ * Generation settings. Upstream reuses `GenerateContentConfig` from the GenAI SDK; this is the subset that is portable
+ * across providers. Provider-specific settings go in `extra`, which an adapter may read.
  */
 final case class GenerateContentConfig(
     systemInstruction: Option[String] = None,

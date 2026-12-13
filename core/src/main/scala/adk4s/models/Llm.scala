@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.models
 
 import adk4s.tools.BaseTool
@@ -9,8 +27,8 @@ import io.circe.{Json, JsonObject}
 import scala.util.matching.Regex
 
 /**
- * What a flow sends to a model. Ported from `LlmRequest`. `tools` holds the tools behind the function declarations
- * of `config`, by name, so that the flow can run the calls the model makes.
+ * What a flow sends to a model. Ported from `LlmRequest`. `tools` holds the tools behind the function declarations of
+ * `config`, by name, so that the flow can run the calls the model makes.
  */
 final case class LlmRequest(
     model: Option[String] = None,
@@ -59,7 +77,7 @@ final case class LlmResponse(
 )
 
 object LlmResponse {
-  def text(value: String): LlmResponse = LlmResponse(content = Some(Content.model(value)))
+  def text(value: String): LlmResponse                  = LlmResponse(content = Some(Content.model(value)))
   def error(code: String, message: String): LlmResponse =
     LlmResponse(errorCode = Some(code), errorMessage = Some(message))
 }
@@ -68,8 +86,8 @@ object LlmResponse {
  * A model. Ported from `BaseLlm`, with RxJava's `Flowable<LlmResponse>` replaced by an fs2 stream.
  *
  * With `stream = false` the stream holds one complete response. With `stream = true` it holds partial responses
- * (`partial = Some(true)`) as text arrives, then one complete, non-partial response that aggregates them: only
- * that one is persisted and has its function calls run.
+ * (`partial = Some(true)`) as text arrives, then one complete, non-partial response that aggregates them: only that one
+ * is persisted and has its function calls run.
  */
 trait BaseLlm {
 
@@ -80,8 +98,8 @@ trait BaseLlm {
 }
 
 /**
- * Resolves model names to models. Ported from `LlmRegistry`, without its global mutable state: build one and
- * give it to the agents that name their model with a string.
+ * Resolves model names to models. Ported from `LlmRegistry`, without its global mutable state: build one and give it to
+ * the agents that name their model with a string.
  */
 final case class LlmRegistry(factories: List[(Regex, String => BaseLlm)]) {
 
@@ -89,7 +107,8 @@ final case class LlmRegistry(factories: List[(Regex, String => BaseLlm)]) {
     copy(factories = factories :+ (pattern.r -> factory))
 
   def resolve(modelName: String): Either[String, BaseLlm] =
-    factories.collectFirst { case (re, f) if re.pattern.matcher(modelName).matches() => f(modelName) }
+    factories
+      .collectFirst { case (re, f) if re.pattern.matcher(modelName).matches() => f(modelName) }
       .toRight(s"No model registered for '$modelName'")
 }
 

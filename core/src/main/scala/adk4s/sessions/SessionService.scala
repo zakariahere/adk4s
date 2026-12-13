@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.sessions
 
 import adk4s.events.Event
@@ -31,15 +49,15 @@ trait BaseSessionService {
     getSession(appName, userId, sessionId).map(_.fold(Vector.empty[Event])(_.events))
 
   /**
-   * Persists `event` and returns the session as stored afterwards. A partial event is not persisted. `temp:`
-   * keys are removed from the stored event's state delta; the runner keeps them for the running invocation.
+   * Persists `event` and returns the session as stored afterwards. A partial event is not persisted. `temp:` keys are
+   * removed from the stored event's state delta; the runner keeps them for the running invocation.
    */
   def appendEvent(session: Session, event: Event): IO[Session]
 }
 
 /**
- * Sessions in memory, for tests and local development. Ported from `InMemorySessionService`: app and user state
- * are kept apart from session state and merged into every session returned.
+ * Sessions in memory, for tests and local development. Ported from `InMemorySessionService`: app and user state are
+ * kept apart from session state and merged into every session returned.
  */
 final class InMemorySessionService private (store: Ref[IO, InMemorySessionService.Store]) extends BaseSessionService {
 
@@ -57,7 +75,7 @@ final class InMemorySessionService private (store: Ref[IO, InMemorySessionServic
         if (s.sessions.contains((appName, userId, id))) (s, None)
         else {
           val session = Session(id, appName, userId, own, Vector.empty, now)
-          val next = s.copy(
+          val next    = s.copy(
             sessions = s.sessions.updated((appName, userId, id), session),
             appState = s.appState.updated(appName, State.applyDelta(s.appState.getOrElse(appName, Map.empty), app)),
             userState = s.userState.updated(
@@ -74,15 +92,17 @@ final class InMemorySessionService private (store: Ref[IO, InMemorySessionServic
   def getSession(appName: String, userId: String, sessionId: String, config: GetSessionConfig): IO[Option[Session]] =
     store.get.map { s =>
       s.sessions.get((appName, userId, sessionId)).map { session =>
-        val afterTs  = config.afterTimestamp.fold(session.events)(ts => session.events.filter(_.timestamp >= ts))
-        val trimmed  = config.numRecentEvents.fold(afterTs)(n => afterTs.takeRight(n))
+        val afterTs = config.afterTimestamp.fold(session.events)(ts => session.events.filter(_.timestamp >= ts))
+        val trimmed = config.numRecentEvents.fold(afterTs)(n => afterTs.takeRight(n))
         s.merged(session.copy(events = trimmed))
       }
     }
 
   def listSessions(appName: String, userId: String): IO[List[Session]] =
     store.get.map { s =>
-      s.sessions.collect { case ((a, u, _), session) if a == appName && u == userId => s.merged(session.copy(events = Vector.empty)) }.toList
+      s.sessions.collect {
+        case ((a, u, _), session) if a == appName && u == userId => s.merged(session.copy(events = Vector.empty))
+      }.toList
     }
 
   def deleteSession(appName: String, userId: String, sessionId: String): IO[Unit] =
@@ -95,22 +115,23 @@ final class InMemorySessionService private (store: Ref[IO, InMemorySessionServic
       val key    = (session.appName, session.userId, session.id)
       store.modify { s =>
         s.sessions.get(key) match {
-          case None => (s, Left(SessionNotFound(session.appName, session.userId, session.id)))
+          case None          => (s, Left(SessionNotFound(session.appName, session.userId, session.id)))
           case Some(current) =>
             val (app, user, own) = State.split(stored.actions.stateDelta)
-            val updated = current.copy(
+            val updated          = current.copy(
               state = State.applyDelta(current.state, own),
               events = current.events :+ stored,
               lastUpdateTime = math.max(current.lastUpdateTime, stored.timestamp)
             )
             val userKey = (session.appName, session.userId)
-            val next = s.copy(
+            val next    = s.copy(
               sessions = s.sessions.updated(key, updated),
               appState = s.appState.updated(
                 session.appName,
                 State.applyDelta(s.appState.getOrElse(session.appName, Map.empty), app)
               ),
-              userState = s.userState.updated(userKey, State.applyDelta(s.userState.getOrElse(userKey, Map.empty), user))
+              userState =
+                s.userState.updated(userKey, State.applyDelta(s.userState.getOrElse(userKey, Map.empty), user))
             )
             (next, Right(next.merged(updated)))
         }
@@ -120,7 +141,7 @@ final class InMemorySessionService private (store: Ref[IO, InMemorySessionServic
 
 object InMemorySessionService {
 
-  private[sessions] final case class Store(
+  final private[sessions] case class Store(
       sessions: Map[(String, String, String), Session],
       appState: Map[String, Map[String, Json]],
       userState: Map[(String, String), Map[String, Json]]

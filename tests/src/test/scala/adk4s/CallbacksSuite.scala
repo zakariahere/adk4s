@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s
 
 import adk4s.agents._
@@ -32,7 +50,11 @@ class CallbacksSuite extends CatsEffectSuite {
   test("a skipped sub-agent does not stop the rest of a sequence") {
     for {
       llm <- ScriptedLlm.of(Replies.text("second ran"))
-      first  = LlmAgent("first", model = Some(llm), beforeAgentCallbacks = List(_ => IO.pure(Some(Content.model("skipped")))))
+      first = LlmAgent(
+        "first",
+        model = Some(llm),
+        beforeAgentCallbacks = List(_ => IO.pure(Some(Content.model("skipped"))))
+      )
       second = LlmAgent("second", model = Some(llm))
       h      <- Harness(SequentialAgent("seq", List(first, second)))
       events <- h.send("hi")
@@ -54,14 +76,14 @@ class CallbacksSuite extends CatsEffectSuite {
 
   test("before-model callbacks can change the request or answer instead of the model") {
     val addRule: Callbacks.BeforeModel = (_, r) => ModelCall.proceed(r.appendInstruction("RULE"))
-    val cached: Callbacks.BeforeModel = (_, r) =>
+    val cached: Callbacks.BeforeModel  = (_, r) =>
       if (r.contents.lastOption.exists(_.text == "cached?")) ModelCall.respond(LlmResponse.text("from cache"))
       else ModelCall.proceed(r)
     for {
-      llm <- ScriptedLlm.of(Replies.text("from model"))
-      h   <- Harness(LlmAgent("a", model = Some(llm), beforeModelCallbacks = List(addRule, cached)))
-      e1  <- h.send("cached?")
-      e2  <- h.send("fresh")
+      llm  <- ScriptedLlm.of(Replies.text("from model"))
+      h    <- Harness(LlmAgent("a", model = Some(llm), beforeModelCallbacks = List(addRule, cached)))
+      e1   <- h.send("cached?")
+      e2   <- h.send("fresh")
       sent <- llm.requests
     } yield {
       assertEquals(e1.map(_.text), List("from cache"))
@@ -74,7 +96,11 @@ class CallbacksSuite extends CatsEffectSuite {
   test("after-model callbacks replace the response") {
     for {
       llm <- ScriptedLlm.of(Replies.text("raw"))
-      agent = LlmAgent("a", model = Some(llm), afterModelCallbacks = List((_, _) => IO.pure(Some(LlmResponse.text("redacted")))))
+      agent = LlmAgent(
+        "a",
+        model = Some(llm),
+        afterModelCallbacks = List((_, _) => IO.pure(Some(LlmResponse.text("redacted"))))
+      )
       h  <- Harness(agent)
       ev <- h.send("hi")
     } yield assertEquals(ev.map(_.text), List("redacted"))
@@ -100,11 +126,20 @@ class CallbacksSuite extends CatsEffectSuite {
     for {
       ran <- Ref.of[IO, Boolean](false)
       tool = FunctionTool.raw("t", "A tool.")((_, _) => ran.set(true).as(JsonObject("v" -> 1.asJson)))
-      llm <- ScriptedLlm.of(Replies.call("t"), Replies.text("a"), Replies.call("t"), Replies.text("b"))
+      llm       <- ScriptedLlm.of(Replies.call("t"), Replies.text("a"), Replies.call("t"), Replies.text("b"))
       blockOnce <- Ref.of[IO, Boolean](true)
-      before: Callbacks.BeforeTool = (_, _, _) => blockOnce.getAndSet(false).map(b => if (b) Some(JsonObject("blocked" -> true.asJson)) else None)
-      after: Callbacks.AfterTool   = (_, _, _, r) => IO.pure(Some(r.add("checked", true.asJson)))
-      h  <- Harness(LlmAgent("a", model = Some(llm), tools = List(tool), beforeToolCallbacks = List(before), afterToolCallbacks = List(after)))
+      before: Callbacks.BeforeTool = (_, _, _) =>
+        blockOnce.getAndSet(false).map(b => if (b) Some(JsonObject("blocked" -> true.asJson)) else None)
+      after: Callbacks.AfterTool = (_, _, _, r) => IO.pure(Some(r.add("checked", true.asJson)))
+      h <- Harness(
+        LlmAgent(
+          "a",
+          model = Some(llm),
+          tools = List(tool),
+          beforeToolCallbacks = List(before),
+          afterToolCallbacks = List(after)
+        )
+      )
       e1 <- h.send("1")
       r1 <- ran.get
       e2 <- h.send("2")
@@ -119,19 +154,24 @@ class CallbacksSuite extends CatsEffectSuite {
 
   test("plugins run before agent callbacks, can end a run early, and can rewrite what the caller sees") {
     final class Guard(log: Ref[IO, List[String]]) extends BasePlugin {
-      val name = "guard"
+      val name                                                            = "guard"
       override def beforeRun(ctx: InvocationContext): IO[Option[Content]] =
         IO.pure(ctx.userContent.filter(_.text.contains("forbidden")).map(_ => Content.model("Blocked by policy.")))
       override def beforeModel(ctx: CallbackContext, request: LlmRequest): IO[ModelCall] =
         log.update(_ :+ "plugin").as(ModelCall.Proceed(request))
       override def onEvent(ctx: InvocationContext, event: Event): IO[Option[Event]] =
         IO.pure(Some(event.copy(customMetadata = JsonObject("seen" -> true.asJson))))
-      override def beforeTool(tool: BaseTool, args: JsonObject, ctx: ToolContext): IO[Option[JsonObject]] = IO.pure(None)
+      override def beforeTool(tool: BaseTool, args: JsonObject, ctx: ToolContext): IO[Option[JsonObject]] =
+        IO.pure(None)
     }
     for {
       log <- Ref.of[IO, List[String]](Nil)
       llm <- ScriptedLlm.of(Replies.text("hello"))
-      agent = LlmAgent("a", model = Some(llm), beforeModelCallbacks = List((_, r) => log.update(_ :+ "agent").as(ModelCall.Proceed(r))))
+      agent = LlmAgent(
+        "a",
+        model = Some(llm),
+        beforeModelCallbacks = List((_, r) => log.update(_ :+ "agent").as(ModelCall.Proceed(r)))
+      )
       h       <- Harness(agent, plugins = List(new Guard(log)))
       blocked <- h.send("something forbidden")
       normal  <- h.send("hi")

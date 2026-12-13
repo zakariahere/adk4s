@@ -1,11 +1,29 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.artifacts
 
 import adk4s.types.Part
 import cats.effect.{IO, Ref}
 
 /**
- * Versioned binary or text artifacts attached to a session. Ported from `BaseArtifactService`. A file name that
- * starts with `user:` belongs to the user rather than to one session, and is visible from all of their sessions.
+ * Versioned binary or text artifacts attached to a session. Ported from `BaseArtifactService`. A file name that starts
+ * with `user:` belongs to the user rather than to one session, and is visible from all of their sessions.
  */
 trait BaseArtifactService {
 
@@ -78,5 +96,6 @@ final class InMemoryArtifactService private (store: Ref[IO, Map[String, Vector[P
 }
 
 object InMemoryArtifactService {
-  def create: IO[InMemoryArtifactService] = Ref.of[IO, Map[String, Vector[Part]]](Map.empty).map(new InMemoryArtifactService(_))
+  def create: IO[InMemoryArtifactService] =
+    Ref.of[IO, Map[String, Vector[Part]]](Map.empty).map(new InMemoryArtifactService(_))
 }

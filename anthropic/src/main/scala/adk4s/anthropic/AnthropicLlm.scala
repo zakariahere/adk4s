@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 adk4s contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.anthropic
 
 import adk4s.models.{BaseLlm, LlmRequest, LlmResponse}
@@ -11,8 +27,7 @@ import io.circe.{Json, JsonObject}
 import java.util.Base64
 
 /**
- * Claude, through anthropic4s. Upstream's counterpart is `com.google.adk.models.Claude`, over the official Java
- * SDK.
+ * Claude, through anthropic4s. Upstream's counterpart is `com.google.adk.models.Claude`, over the official Java SDK.
  *
  * {{{
  * Anthropic4s.fromEnv[IO].use { client =>
@@ -22,10 +37,10 @@ import java.util.Base64
  * }
  * }}}
  *
- * The non-streaming path uses `messages.create`, which anthropic4s refuses for a `maxTokens` that could outlast
- * the client timeout (about 21k); use `StreamingMode.Sse` for larger budgets. Entries of `config.extra` are sent
- * as request fields as they are (e.g. `"thinking" -> {"type": "adaptive"}`); `temperature`, `topP` and `topK` are
- * not sent, because the current API version rejects them.
+ * The non-streaming path uses `messages.create`, which anthropic4s refuses for a `maxTokens` that could outlast the
+ * client timeout (about 21k); use `StreamingMode.Sse` for larger budgets. Entries of `config.extra` are sent as request
+ * fields as they are (e.g. `"thinking" -> {"type": "adaptive"}`); `temperature`, `topP` and `topK` are not sent,
+ * because the current API version rejects them.
  *
  * @param maxTokens
  *   used when the agent's config sets no `maxOutputTokens`
@@ -63,23 +78,26 @@ object AnthropicLlm {
     val turns    = mergeTurns(request.contents.flatMap(toParam))
     val withUser = turns match {
       case first :: _ if first.role == Role.Assistant => MessageParam.user("Continue.") :: turns
-      case _                                           => turns
+      case _                                          => turns
     }
-    NonEmptyList.fromList(withUser).toRight(new IllegalArgumentException("A Claude request needs at least one message.")).map {
-      nel =>
+    NonEmptyList
+      .fromList(withUser)
+      .toRight(new IllegalArgumentException("A Claude request needs at least one message."))
+      .map { nel =>
         val config = request.config
         val base   = MessageRequest(model, config.maxOutputTokens.getOrElse(defaultMaxTokens), nel)
-        val tools = config.functionDeclarations.map { d =>
+        val tools  = config.functionDeclarations.map { d =>
           ToolDefinition.custom(d.name, d.description, d.parameters.flatMap(_.asObject).getOrElse(EmptyObjectSchema))
         }
         val withSystem = config.systemInstruction.filter(_.nonEmpty).fold(base)(base.withSystem)
         val withTools  = if (tools.isEmpty) withSystem else withSystem.withTools(tools)
-        val withStops  = if (config.stopSequences.isEmpty) withTools else withTools.withStopSequences(config.stopSequences)
+        val withStops  =
+          if (config.stopSequences.isEmpty) withTools else withTools.withStopSequences(config.stopSequences)
         val withSchema = config.responseSchema.flatMap(_.asObject).fold(withStops) { schema =>
           withStops.withOutputConfig(OutputConfig.empty.withFormat(OutputFormat.jsonSchema(schema)))
         }
         config.extra.toList.foldLeft(withSchema) { case (r, (k, v)) => r.withExtra(k, v) }
-    }
+      }
   }
 
   private def toParam(content: AdkContent): Option[MessageParam] = {
@@ -136,16 +154,17 @@ object AnthropicLlm {
   /** Translates a reply: text, thinking (with its signature, to be sent back) and tool calls. */
   def fromMessage(message: Message): LlmResponse = {
     val parts = message.content.collect {
-      case ContentBlock.Text(text)    => AdkPart.text(text)
-      case t: ContentBlock.Thinking   => AdkPart.thought(t.thinking, t.signature)
-      case t: ContentBlock.ToolUse    => AdkPart.functionCall(t.name, t.input, Some(t.id))
+      case ContentBlock.Text(text)  => AdkPart.text(text)
+      case t: ContentBlock.Thinking => AdkPart.thought(t.thinking, t.signature)
+      case t: ContentBlock.ToolUse  => AdkPart.functionCall(t.name, t.input, Some(t.id))
     }
     val refused = message.stopReason.contains(StopReason.Refusal)
     LlmResponse(
       content = if (parts.isEmpty) None else Some(AdkContent(Some(AdkRole.Model), parts)),
       finishReason = message.stopReason.map(_.value),
       errorCode = if (refused) Some("refusal") else None,
-      errorMessage = if (refused) Some(message.stopDetails.flatMap(_.explanation).getOrElse("The model declined.")) else None,
+      errorMessage =
+        if (refused) Some(message.stopDetails.flatMap(_.explanation).getOrElse("The model declined.")) else None,
       usageMetadata = Some(
         UsageMetadata(
           promptTokenCount = Some(message.usage.totalInputTokens.toInt),

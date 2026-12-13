@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s
 
 import adk4s.agents._
@@ -20,7 +38,7 @@ import scala.jdk.CollectionConverters._
 /** The spans of a finished run, by name, with helpers to walk the tree. */
 final case class Trace(spans: List[SpanData]) {
   def named(name: String): List[SpanData] = spans.filter(_.getName == name)
-  def one(name: String): SpanData = named(name) match {
+  def one(name: String): SpanData         = named(name) match {
     case List(s) => s
     case other   => throw new AssertionError(s"expected one span '$name', got ${other.size} in ${spans.map(_.getName)}")
   }
@@ -53,9 +71,17 @@ class TelemetrySuite extends CatsEffectSuite {
     for {
       calls    <- Ref.of[IO, List[String]](Nil)
       rootLlm  <- ScriptedLlm.of(Replies.transfer("helper"))
-      childLlm <- ScriptedLlm.of(Replies.call("get_weather", JsonObject("city" -> "Lisbon".asJson), Some("c1")), Replies.text("Sunny."))
-      helper = LlmAgent("helper", model = Some(childLlm), description = "Knows the weather", tools = List(weather(calls)))
-      root   = LlmAgent("root", model = Some(rootLlm), subAgents = List(helper))
+      childLlm <- ScriptedLlm.of(
+        Replies.call("get_weather", JsonObject("city" -> "Lisbon".asJson), Some("c1")),
+        Replies.text("Sunny.")
+      )
+      helper = LlmAgent(
+        "helper",
+        model = Some(childLlm),
+        description = "Knows the weather",
+        tools = List(weather(calls))
+      )
+      root = LlmAgent("root", model = Some(rootLlm), subAgents = List(helper))
       _ <- traced(root, "Weather in Lisbon?") { (trace, _) =>
         IO {
           assertEquals(trace.spans.map(_.getTraceId).distinct.size, 1)
@@ -67,8 +93,10 @@ class TelemetrySuite extends CatsEffectSuite {
           assertEquals(trace.parentName("execute_tool transfer_to_agent"), Some("invoke_agent root"))
           // Tools run after the model call, beside it rather than inside it.
           assertEquals(trace.parentName("execute_tool get_weather"), Some("invoke_agent helper"))
-          assertEquals(trace.named("call_llm").flatMap(trace.parentOf).map(_.getName).sorted,
-            List("invoke_agent helper", "invoke_agent helper", "invoke_agent root"))
+          assertEquals(
+            trace.named("call_llm").flatMap(trace.parentOf).map(_.getName).sorted,
+            List("invoke_agent helper", "invoke_agent helper", "invoke_agent root")
+          )
 
           val agent = trace.one("invoke_agent helper")
           assertEquals(attr(agent, Telemetry.OperationName), Some("invoke_agent"))
@@ -115,7 +143,10 @@ class TelemetrySuite extends CatsEffectSuite {
         IO {
           assertEquals(trace.parentName("invoke_agent a"), Some("invoke_agent fanout"))
           assertEquals(trace.parentName("invoke_agent b"), Some("invoke_agent fanout"))
-          assertEquals(trace.named("call_llm").flatMap(trace.parentOf).map(_.getName).toSet, Set("invoke_agent a", "invoke_agent b"))
+          assertEquals(
+            trace.named("call_llm").flatMap(trace.parentOf).map(_.getName).toSet,
+            Set("invoke_agent a", "invoke_agent b")
+          )
         }
       }
     } yield ()
@@ -124,7 +155,10 @@ class TelemetrySuite extends CatsEffectSuite {
   test("an agent used as a tool runs its own invocation under the tool's span") {
     for {
       innerLlm <- ScriptedLlm.of(Replies.text("A tagline."))
-      outerLlm <- ScriptedLlm.of(Replies.call("writer", JsonObject("request" -> "Lisbon".asJson)), Replies.text("Done."))
+      outerLlm <- ScriptedLlm.of(
+        Replies.call("writer", JsonObject("request" -> "Lisbon".asJson)),
+        Replies.text("Done.")
+      )
       writer = LlmAgent("writer", model = Some(innerLlm), description = "Writes taglines")
       desk   = LlmAgent("desk", model = Some(outerLlm), tools = List(AgentTool(writer)))
       _ <- traced(desk, "Tagline please") { (trace, _) =>
@@ -139,7 +173,9 @@ class TelemetrySuite extends CatsEffectSuite {
   }
 
   test("a failing tool marks its span and the durations name the error") {
-    val boom = FunctionTool.raw("explode", "Fails.", Schema.empty)((_, _) => IO.raiseError(new IllegalStateException("secret detail")))
+    val boom = FunctionTool.raw("explode", "Fails.", Schema.empty)((_, _) =>
+      IO.raiseError(new IllegalStateException("secret detail"))
+    )
     for {
       llm <- ScriptedLlm.of(Replies.call("explode"))
       agent = LlmAgent("fragile", model = Some(llm), tools = List(boom))

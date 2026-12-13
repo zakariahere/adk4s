@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s
 
 import adk4s.agents._
@@ -18,9 +36,9 @@ class MultiAgentSuite extends CatsEffectSuite {
       childLlm <- ScriptedLlm.of(Replies.text("Your invoice is paid."))
       billing = LlmAgent("billing", model = Some(childLlm), description = "Handles invoices")
       root    = LlmAgent("root", model = Some(rootLlm), subAgents = List(billing))
-      h      <- Harness(root)
-      events <- h.send("Is my invoice paid?")
-      rootReq <- rootLlm.requests
+      h        <- Harness(root)
+      events   <- h.send("Is my invoice paid?")
+      rootReq  <- rootLlm.requests
       childReq <- childLlm.requests
     } yield {
       assertEquals(events.map(_.author), List("root", "root", "billing"))
@@ -117,8 +135,8 @@ class MultiAgentSuite extends CatsEffectSuite {
 
   test("a loop stops after maxIterations") {
     for {
-      llm <- ScriptedLlm.of(Replies.text("1"), Replies.text("2"), Replies.text("3"))
-      h   <- Harness(LoopAgent("loop", List(LlmAgent("w", model = Some(llm))), maxIterations = Some(2)))
+      llm    <- ScriptedLlm.of(Replies.text("1"), Replies.text("2"), Replies.text("3"))
+      h      <- Harness(LoopAgent("loop", List(LlmAgent("w", model = Some(llm))), maxIterations = Some(2)))
       events <- h.send("go")
       left   <- llm.remaining
     } yield {
@@ -134,8 +152,13 @@ class MultiAgentSuite extends CatsEffectSuite {
         Replies.call("translator", JsonObject("request" -> "Hello".asJson)),
         Replies.text("It means Bonjour.")
       )
-      translator = LlmAgent("translator", model = Some(innerLlm), description = "Translates to French", outputKey = Some("fr"))
-      root       = LlmAgent("root", model = Some(outerLlm), tools = List(AgentTool(translator)))
+      translator = LlmAgent(
+        "translator",
+        model = Some(innerLlm),
+        description = "Translates to French",
+        outputKey = Some("fr")
+      )
+      root = LlmAgent("root", model = Some(outerLlm), tools = List(AgentTool(translator)))
       h      <- Harness(root)
       events <- h.send("Translate Hello")
       s      <- h.session
@@ -150,8 +173,8 @@ class MultiAgentSuite extends CatsEffectSuite {
 
   test("duplicate agent names are rejected") {
     for {
-      llm    <- ScriptedLlm.of()
-      dup     = LlmAgent("same", model = Some(llm))
+      llm <- ScriptedLlm.of()
+      dup = LlmAgent("same", model = Some(llm))
       h      <- Harness(SequentialAgent("root", List(dup, dup.copy())))
       result <- h.send("hi").attempt
     } yield assert(result.left.exists(_.getMessage.contains("used twice")))
@@ -163,9 +186,9 @@ class MultiAgentSuite extends CatsEffectSuite {
         IO.pure(List(FunctionTool.raw("ping", "Pings.")((_, _) => IO.pure(JsonObject("pong" -> true.asJson)))))
     }
     for {
-      llm   <- ScriptedLlm.of(Replies.call("ping"), Replies.text("pong"))
-      h     <- Harness(LlmAgent("t", model = Some(llm), toolsets = List(toolset)))
-      evs   <- h.send("ping?")
+      llm <- ScriptedLlm.of(Replies.call("ping"), Replies.text("pong"))
+      h   <- Harness(LlmAgent("t", model = Some(llm), toolsets = List(toolset)))
+      evs <- h.send("ping?")
     } yield assertEquals(evs(1).functionResponses.head.response("pong"), Some(Json.True))
   }
 
@@ -193,9 +216,9 @@ class MultiAgentSuite extends CatsEffectSuite {
     for {
       innerLlm <- ScriptedLlm.of(Replies.call("noop"), Replies.call("noop"), Replies.text("done"))
       outerLlm <- ScriptedLlm.of(Replies.call("worker", JsonObject("request" -> "go".asJson)), Replies.text("ok"))
-      noop    = FunctionTool.raw("noop", "Does nothing.")((_, _) => IO.pure(JsonObject.empty))
-      worker  = LlmAgent("worker", model = Some(innerLlm), description = "Works", tools = List(noop))
-      boss    = LlmAgent("boss", model = Some(outerLlm), tools = List(AgentTool(worker)))
+      noop   = FunctionTool.raw("noop", "Does nothing.")((_, _) => IO.pure(JsonObject.empty))
+      worker = LlmAgent("worker", model = Some(innerLlm), description = "Works", tools = List(noop))
+      boss   = LlmAgent("boss", model = Some(outerLlm), tools = List(AgentTool(worker)))
       h      <- Harness(boss)
       result <- h.send("start", RunConfig(maxLlmCalls = 3)).attempt
     } yield result match {

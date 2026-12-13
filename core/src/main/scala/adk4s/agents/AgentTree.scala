@@ -1,9 +1,27 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.agents
 
 /**
  * The agents reachable from a root, indexed by name. Upstream stores a mutable parent pointer in every agent; here
- * agents are immutable values and the tree answers parent and lookup questions instead. Names must be unique in
- * the tree, which is what upstream's name-based lookups assume.
+ * agents are immutable values and the tree answers parent and lookup questions instead. Names must be unique in the
+ * tree, which is what upstream's name-based lookups assume.
  */
 final class AgentTree private (val root: BaseAgent, byName: Map[String, BaseAgent], parents: Map[String, BaseAgent]) {
 

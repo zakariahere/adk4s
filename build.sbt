@@ -1,19 +1,29 @@
 // adk4s: a Scala port of Google's Agent Development Kit for Java (github.com/google/adk-java),
 // rebuilt on Cats Effect 3 and fs2 instead of RxJava.
 
-ThisBuild / organization := "io.github.zakariahere"
-ThisBuild / version      := "0.1.0-SNAPSHOT"
-ThisBuild / licenses     := Seq("Apache-2.0" -> url("https://www.apache.org/licenses/LICENSE-2.0"))
-ThisBuild / description  := "Agent Development Kit for Scala, on Cats Effect and fs2"
-ThisBuild / homepage     := Some(url("https://github.com/zakariahere/adk4s"))
-ThisBuild / scmInfo      := Some(ScmInfo(url("https://github.com/zakariahere/adk4s"), "scm:git:https://github.com/zakariahere/adk4s.git"))
-ThisBuild / developers   := List(Developer("zakariahere", "Zakaria Bouazza", "", url("https://github.com/zakariahere")))
+ThisBuild / tlBaseVersion    := "0.1"
+ThisBuild / description      := "Agent Development Kit for Scala, on Cats Effect and fs2"
+ThisBuild / organization     := "io.github.zakariahere"
+ThisBuild / organizationName := "adk4s contributors"
+ThisBuild / startYear        := Some(2026)
+ThisBuild / licenses         := Seq(License.Apache2)
+ThisBuild / developers       := List(tlGitHubDev("zakariahere", "Zakaria Bouazza"))
+// Maven Central requires url, scm, licenses and developers in every POM.
+ThisBuild / homepage := Some(url("https://github.com/zakariahere/adk4s"))
+ThisBuild / scmInfo  := Some(
+  ScmInfo(url("https://github.com/zakariahere/adk4s"), "scm:git@github.com:zakariahere/adk4s.git")
+)
+// Releases are cut by pushing a `v*` tag (`tlCiRelease` signs and uploads to Maven Central);
+// no snapshots are published from branches.
+ThisBuild / tlCiReleaseBranches    := Seq.empty
+ThisBuild / tlCiDependencyGraphJob := false
 
 val Scala213 = "2.13.18"
 val Scala3   = "3.3.8" // the LTS line
 
-ThisBuild / scalaVersion       := Scala213
-ThisBuild / crossScalaVersions := Seq(Scala213, Scala3)
+ThisBuild / scalaVersion               := Scala213
+ThisBuild / crossScalaVersions         := Seq(Scala213, Scala3)
+ThisBuild / githubWorkflowJavaVersions := Seq(JavaSpec.temurin("17"), JavaSpec.temurin("21"))
 
 val V = new {
   val cats            = "2.13.0"
@@ -29,11 +39,31 @@ val V = new {
   val munitCatsEffect = "2.2.1"
 }
 
+// Most of core is ported from ADK for Java, so its files carry Google's notice too (see NOTICE).
+val portedHeader = headerLicense := Some(
+  HeaderLicense.Custom(
+    """|Copyright 2026 adk4s contributors
+       |Portions ported from ADK for Java (https://github.com/google/adk-java),
+       |Copyright 2025 Google LLC.
+       |
+       |Licensed under the Apache License, Version 2.0 (the "License");
+       |you may not use this file except in compliance with the License.
+       |You may obtain a copy of the License at
+       |
+       |    http://www.apache.org/licenses/LICENSE-2.0
+       |
+       |Unless required by applicable law or agreed to in writing, software
+       |distributed under the License is distributed on an "AS IS" BASIS,
+       |WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+       |See the License for the specific language governing permissions and
+       |limitations under the License.
+       |""".stripMargin
+  )
+)
+
 val commonSettings = Seq(
-  scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-encoding", "UTF-8"),
   scalacOptions ++= {
-    if (scalaBinaryVersion.value == "2.13") Seq("-Xsource:3-cross", "-Wunused:imports", "-Wvalue-discard")
-    else Seq("-Wunused:imports")
+    if (scalaBinaryVersion.value == "2.13") Seq("-Xsource:3-cross") else Seq.empty
   },
   libraryDependencies ++= Seq(
     "org.scalameta" %% "munit"             % V.munit           % Test,
@@ -43,13 +73,15 @@ val commonSettings = Seq(
 
 lazy val root = project
   .in(file("."))
+  .enablePlugins(NoPublishPlugin)
   .aggregate(core, testkit, tests, anthropic, openai, mcp, examples)
-  .settings(publish / skip := true, crossScalaVersions := Nil)
+  // With no versions of its own, `+` follows each module's versions: anthropic is 2.13 only.
+  .settings(crossScalaVersions := Nil, scalaVersion := Scala213)
 
 // The runtime: content model, events, sessions, artifacts, memory, models, tools, agents, flows, runner, plugins.
 lazy val core = project
   .in(file("core"))
-  .settings(commonSettings)
+  .settings(commonSettings, portedHeader)
   .settings(
     name := "adk4s-core",
     libraryDependencies ++= Seq(
@@ -74,10 +106,10 @@ lazy val testkit = project
 // The behaviour suite of core, written against the testkit. Not published.
 lazy val tests = project
   .in(file("tests"))
+  .enablePlugins(NoPublishPlugin)
   .dependsOn(core, testkit)
-  .settings(commonSettings)
+  .settings(commonSettings, portedHeader)
   .settings(
-    publish / skip := true,
     libraryDependencies += "org.typelevel" %% "otel4s-oteljava-testkit" % V.otel4s % Test
   )
 
@@ -125,14 +157,14 @@ lazy val mcp = project
 // Runnable examples. Scala 2.13 only, because they use Claude.
 lazy val examples = project
   .in(file("examples"))
+  .enablePlugins(NoPublishPlugin)
   .dependsOn(anthropic, openai, mcp)
   .settings(commonSettings)
   .settings(
-    publish / skip     := true,
     crossScalaVersions := Seq(Scala213),
     libraryDependencies ++= Seq(
-      "org.slf4j"        % "slf4j-nop"                               % "1.7.36",
-      "org.typelevel"   %% "otel4s-oteljava"                         % V.otel4s,
+      "org.slf4j"        % "slf4j-nop"                                 % "1.7.36",
+      "org.typelevel"   %% "otel4s-oteljava"                           % V.otel4s,
       "io.opentelemetry" % "opentelemetry-sdk-extension-autoconfigure" % V.otelJava,
       "io.opentelemetry" % "opentelemetry-exporter-otlp"               % V.otelJava,
       "io.opentelemetry" % "opentelemetry-exporter-logging"            % V.otelJava

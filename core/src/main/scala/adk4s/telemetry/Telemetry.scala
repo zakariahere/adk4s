@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.telemetry
 
 import adk4s.agents.InvocationContext
@@ -20,8 +38,8 @@ import org.typelevel.otel4s.trace.{Span, SpanFinalizer, SpanOps, StatusCode, Tra
 import scala.concurrent.duration.FiniteDuration
 
 /**
- * OpenTelemetry instrumentation of the runtime, through otel4s. Ported from `Tracing`, `Instrumentation` and
- * `Metrics`. It records these spans:
+ * OpenTelemetry instrumentation of the runtime, through otel4s. Ported from `Tracing`, `Instrumentation` and `Metrics`.
+ * It records these spans:
  *
  *   - `invocation`: one call to `Runner.runAsync`
  *   - `invoke_agent <agent>`: one agent's run, with its sub-agents' runs below it
@@ -32,8 +50,8 @@ import scala.concurrent.duration.FiniteDuration
  * milliseconds. Span and attribute names are upstream's: the OpenTelemetry GenAI conventions, plus
  * `gcp.vertex.agent.*`, so tools that read ADK traces read these too.
  *
- * Prompts, replies, tool arguments and tool results are recorded only when `captureContent` is true. By default
- * it follows `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS`, as upstream. Turn it on for demos, not for real user data.
+ * Prompts, replies, tool arguments and tool results are recorded only when `captureContent` is true. By default it
+ * follows `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS`, as upstream. Turn it on for demos, not for real user data.
  */
 final class Telemetry private (
     val tracer: Tracer[IO],
@@ -53,7 +71,7 @@ final class Telemetry private (
 
   /** Runs `ctx.agent`'s events in an `invoke_agent` span, and records how long the agent ran. */
   def invokeAgent(ctx: InvocationContext)(events: Stream[IO, Event]): Stream[IO, Event] = {
-    val agent = ctx.agent
+    val agent      = ctx.agent
     val attributes = List[Attribute[_]](
       Attribute(OperationName, "invoke_agent"),
       Attribute(AgentName, agent.name),
@@ -65,24 +83,28 @@ final class Telemetry private (
       Stream
         .resource(open(s"invoke_agent ${agent.name}", attributes))
         .flatMap(res => events.translate(res.trace))
-        .onFinalizeCase(exit => record(agentDuration, started, List(Attribute(AgentName, agent.name)) ++ errorType(exit)))
+        .onFinalizeCase(exit =>
+          record(agentDuration, started, List(Attribute(AgentName, agent.name)) ++ errorType(exit))
+        )
     }
   }
 
   /**
-   * Runs a model call in a `call_llm` span. The span ends at the first complete response, before the flow runs
-   * the tools it asks for, or when the stream ends without one.
+   * Runs a model call in a `call_llm` span. The span ends at the first complete response, before the flow runs the
+   * tools it asks for, or when the stream ends without one.
    */
   def callLlm(ctx: InvocationContext, request: LlmRequest, eventId: String)(
       responses: Stream[IO, LlmResponse]
   ): Stream[IO, LlmResponse] =
-    Stream.eval(tracer.spanBuilder("call_llm").addAttributes(requestAttributes(ctx, request, eventId)).build.startUnmanaged).flatMap {
-      span =>
+    Stream
+      .eval(tracer.spanBuilder("call_llm").addAttributes(requestAttributes(ctx, request, eventId)).build.startUnmanaged)
+      .flatMap { span =>
         Stream.eval(Ref.of[IO, Boolean](false)).flatMap { ended =>
           def end(last: Option[LlmResponse], error: Option[Throwable]): IO[Unit] =
             ended.getAndSet(true).flatMap { done =>
               IO.unlessA(done) {
-                val attributes = last.fold(List[Attribute[_]](Attribute(LlmResponseKey, "{}")))(responseAttributes(request, _))
+                val attributes =
+                  last.fold(List[Attribute[_]](Attribute(LlmResponseKey, "{}")))(responseAttributes(request, _))
                 span.addAttributes(attributes) *> error.traverse_(failed(span, _)) *> span.end
               }
             }
@@ -95,7 +117,7 @@ final class Telemetry private (
               case _                   => end(None, None)
             }
         }
-    }
+      }
 
   /** Runs a tool call in an `execute_tool` span, and records how long it took. */
   def executeTool[A](ctx: InvocationContext, tool: BaseTool, call: FunctionCall)(response: A => Option[JsonObject])(
@@ -127,7 +149,11 @@ final class Telemetry private (
             case Outcome.Errored(e) => List(Attribute(ErrorType, errorTypeOf(e)))
             case _                  => Nil
           }
-          record(toolDuration, started, List[Attribute[_]](Attribute(ToolName, tool.name), Attribute(AgentName, ctx.agent.name)) ++ error)
+          record(
+            toolDuration,
+            started,
+            List[Attribute[_]](Attribute(ToolName, tool.name), Attribute(AgentName, ctx.agent.name)) ++ error
+          )
         }
     }
   }
@@ -148,19 +174,26 @@ final class Telemetry private (
     } yield res
 
   /**
-   * Marks `span` as failed. As upstream, the exception and its message, which can hold user data, are recorded
-   * only when content is captured; otherwise the status names the error's type.
+   * Marks `span` as failed. As upstream, the exception and its message, which can hold user data, are recorded only
+   * when content is captured; otherwise the status names the error's type.
    */
   private def failed(span: Span[IO], error: Throwable): IO[Unit] = {
     val tpe = errorTypeOf(error)
     span.addAttribute(Attribute(ErrorType, tpe)) *> {
       if (captureContent)
-        span.recordException(error) *> span.setStatus(StatusCode.Error, s"$tpe: ${Option(error.getMessage).getOrElse("")}")
+        span.recordException(error) *> span.setStatus(
+          StatusCode.Error,
+          s"$tpe: ${Option(error.getMessage).getOrElse("")}"
+        )
       else span.setStatus(StatusCode.Error, tpe)
     }
   }
 
-  private def record(histogram: Histogram[IO, Double], started: FiniteDuration, attributes: List[Attribute[_]]): IO[Unit] =
+  private def record(
+      histogram: Histogram[IO, Double],
+      started: FiniteDuration,
+      attributes: List[Attribute[_]]
+  ): IO[Unit] =
     Clock[IO].monotonic.flatMap(now => histogram.record((now - started).toNanos / 1e6, attributes))
 
   private def errorType(exit: ExitCase): List[Attribute[_]] = exit match {
@@ -193,7 +226,12 @@ final class Telemetry private (
   private def usageAttributes(usage: UsageMetadata): List[Attribute[_]] =
     usage.promptTokenCount.map(t => Attribute(UsageInputTokens, t.toLong)).toList ++
       (if (usage.candidatesTokenCount.isDefined || usage.thoughtsTokenCount.isDefined)
-         List(Attribute(UsageOutputTokens, (usage.candidatesTokenCount.getOrElse(0) + usage.thoughtsTokenCount.getOrElse(0)).toLong))
+         List(
+           Attribute(
+             UsageOutputTokens,
+             (usage.candidatesTokenCount.getOrElse(0) + usage.thoughtsTokenCount.getOrElse(0)).toLong
+           )
+         )
        else Nil) ++
       usage.thoughtsTokenCount.map(t => Attribute(UsageReasoningTokens, t.toLong)) ++
       usage.cachedContentTokenCount.map(t => Attribute(UsageCacheReadTokens, t.toLong))
@@ -209,7 +247,8 @@ object Telemetry {
     new Telemetry(Tracer.noop[IO], Histogram.noop[IO, Double], Histogram.noop[IO, Double], captureContent = false)
 
   /** Whether `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS` is `true`. */
-  def captureContentFromEnv: Boolean = sys.env.get("ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS").exists(_.equalsIgnoreCase("true"))
+  def captureContentFromEnv: Boolean =
+    sys.env.get("ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS").exists(_.equalsIgnoreCase("true"))
 
   /** Instrumentation that records to the given providers, e.g. those of `OtelJava`. */
   def create(
@@ -220,7 +259,7 @@ object Telemetry {
     for {
       tracer <- tracerProvider.tracer(ScopeName).get
       meter  <- meterProvider.meter(ScopeName).get
-      agent <- meter
+      agent  <- meter
         .histogram[Double]("gen_ai.agent.invocation.duration")
         .withUnit("ms")
         .withDescription("Time an agent took to run")
@@ -269,10 +308,15 @@ object Telemetry {
         p.text.map(t => "text" -> t.asJson).toList ++
           p.thought.map(t => "thought" -> t.asJson) ++
           p.functionCall.map { c =>
-            "function_call" -> Json.obj("id" -> c.id.asJson, "name" -> c.name.asJson, "args" -> Json.fromJsonObject(c.args))
+            "function_call" -> Json
+              .obj("id" -> c.id.asJson, "name" -> c.name.asJson, "args" -> Json.fromJsonObject(c.args))
           } ++
           p.functionResponse.map { r =>
-            "function_response" -> Json.obj("id" -> r.id.asJson, "name" -> r.name.asJson, "response" -> Json.fromJsonObject(r.response))
+            "function_response" -> Json.obj(
+              "id"       -> r.id.asJson,
+              "name"     -> r.name.asJson,
+              "response" -> Json.fromJsonObject(r.response)
+            )
           } ++
           p.fileData.map(f => "file_data" -> Json.obj("file_uri" -> f.fileUri.asJson, "mime_type" -> f.mimeType.asJson))
       )
@@ -284,14 +328,16 @@ object Telemetry {
   private def requestJson(r: LlmRequest): Json = {
     val c = r.config
     Json.obj(
-      "model" -> r.model.asJson,
-      "config" -> Json.obj(
-        "system_instruction" -> c.systemInstruction.asJson,
-        "temperature"        -> c.temperature.asJson,
-        "top_p"              -> c.topP.asJson,
-        "max_output_tokens"  -> c.maxOutputTokens.asJson,
-        "tools"              -> r.tools.keys.toList.sorted.asJson
-      ).dropNullValues,
+      "model"  -> r.model.asJson,
+      "config" -> Json
+        .obj(
+          "system_instruction" -> c.systemInstruction.asJson,
+          "temperature"        -> c.temperature.asJson,
+          "top_p"              -> c.topP.asJson,
+          "max_output_tokens"  -> c.maxOutputTokens.asJson,
+          "tools"              -> r.tools.keys.toList.sorted.asJson
+        )
+        .dropNullValues,
       "contents" -> Json.fromValues(r.contents.map(contentJson))
     )
   }
@@ -305,11 +351,13 @@ object Telemetry {
         "error_message"  -> r.errorMessage.asJson,
         "model_version"  -> r.modelVersion.asJson,
         "usage_metadata" -> r.usageMetadata.fold(Json.Null) { u =>
-          Json.obj(
-            "prompt_token_count"     -> u.promptTokenCount.asJson,
-            "candidates_token_count" -> u.candidatesTokenCount.asJson,
-            "total_token_count"      -> u.totalTokenCount.asJson
-          ).dropNullValues
+          Json
+            .obj(
+              "prompt_token_count"     -> u.promptTokenCount.asJson,
+              "candidates_token_count" -> u.candidatesTokenCount.asJson,
+              "total_token_count"      -> u.totalTokenCount.asJson
+            )
+            .dropNullValues
         }
       )
       .dropNullValues

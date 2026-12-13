@@ -1,3 +1,19 @@
+/*
+ * Copyright 2026 adk4s contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.mcp
 
 import adk4s.agents.ReadonlyContext
@@ -14,8 +30,7 @@ import whiskers.stdio.StdioClient
 import whiskers.{CallToolResult, Content, Implementation, Tool}
 
 /**
- * Turns the result of an MCP tool call into the function response the model sees. Ported from
- * `CallToolResultMapper`.
+ * Turns the result of an MCP tool call into the function response the model sees. Ported from `CallToolResultMapper`.
  */
 trait CallToolResultMapper {
   def apply(tool: Tool, result: CallToolResult): JsonObject
@@ -24,8 +39,8 @@ trait CallToolResultMapper {
 object CallToolResultMapper {
 
   /**
-   * Upstream's default: the text content only, under `text_output`, each text parsed as a JSON object when it is
-   * one and kept under `text` otherwise. A failed call becomes `{"error": "Tool execution failed. Details: ..."}`.
+   * Upstream's default: the text content only, under `text_output`, each text parsed as a JSON object when it is one
+   * and kept under `text` otherwise. A failed call becomes `{"error": "Tool execution failed. Details: ..."}`.
    */
   val textOutput: CallToolResultMapper = new CallToolResultMapper {
     def apply(tool: Tool, result: CallToolResult): JsonObject = {
@@ -47,8 +62,8 @@ object CallToolResultMapper {
   }
 
   /**
-   * `structuredContent` when the server sends it (MCP's typed results), else [[textOutput]]. A structured value
-   * that is not an object is wrapped as `{"result": ...}`.
+   * `structuredContent` when the server sends it (MCP's typed results), else [[textOutput]]. A structured value that is
+   * not an object is wrapped as `{"result": ...}`.
    */
   val structured: CallToolResultMapper = new CallToolResultMapper {
     def apply(tool: Tool, result: CallToolResult): JsonObject =
@@ -68,9 +83,9 @@ object CallToolResultMapper {
 /**
  * One tool of an MCP server, as an ADK tool. Ported from `McpTool`.
  *
- * The model sees the server's name (with the toolset's prefix, if any), description and input schema. Calls go to
- * the server through `client`. A tool failure the server reports (`isError`) reaches the model through `mapper`; a
- * protocol error (`McpException`) fails the call, so `onToolError` callbacks can handle it.
+ * The model sees the server's name (with the toolset's prefix, if any), description and input schema. Calls go to the
+ * server through `client`. A tool failure the server reports (`isError`) reaches the model through `mapper`; a protocol
+ * error (`McpException`) fails the call, so `onToolError` callbacks can handle it.
  */
 final class McpTool(val client: McpClient[IO], val mcpTool: Tool, mapper: CallToolResultMapper, prefix: Option[String])
     extends BaseTool {
@@ -86,11 +101,11 @@ final class McpTool(val client: McpClient[IO], val mcpTool: Tool, mapper: CallTo
 }
 
 /**
- * The tools of an MCP server, as an ADK toolset. Ported from `McpToolset`, on whiskers (MCP 2026-07-28; its client
- * also speaks to 2025 servers).
+ * The tools of an MCP server, as an ADK toolset. Ported from `McpToolset`, on whiskers (MCP 2026-07-28; its client also
+ * speaks to 2025 servers).
  *
- * The tool list is read from the server for each model call (whiskers caches it as long as the server allows), so
- * tools the server adds or removes show up on the next turn. Open one client and share it:
+ * The tool list is read from the server for each model call (whiskers caches it as long as the server allows), so tools
+ * the server adds or removes show up on the next turn. Open one client and share it:
  *
  * {{{
  * McpToolset.stdio("npx", List("-y", "@modelcontextprotocol/server-filesystem", "/tmp")).use { files =>
@@ -115,7 +130,10 @@ final class McpToolset private (
     withToolPredicate((t, _) => keep.contains(t.name))
   }
 
-  /** Only the tools `predicate` accepts, e.g. by their annotations: `(t, _) => t.annotations.exists(_.readOnlyHint.contains(true))`. */
+  /**
+   * Only the tools `predicate` accepts, e.g. by their annotations:
+   * `(t, _) => t.annotations.exists(_.readOnlyHint.contains(true))`.
+   */
   def withToolPredicate(predicate: (Tool, ReadonlyContext) => Boolean): McpToolset =
     new McpToolset(client, predicate, mapper, prefix)
 
@@ -142,6 +160,10 @@ object McpToolset {
     StdioClient.process[IO](command, args).evalMap(transport => McpClient(transport, info)).map(apply)
 
   /** The MCP server at `endpoint` (Streamable HTTP), e.g. `uri"http://127.0.0.1:8080/mcp"`. */
-  def http(endpoint: Uri, headers: Headers = Headers.empty, info: Implementation = ClientInfo): Resource[IO, McpToolset] =
+  def http(
+      endpoint: Uri,
+      headers: Headers = Headers.empty,
+      info: Implementation = ClientInfo
+  ): Resource[IO, McpToolset] =
     WhiskersEmber.client[IO](endpoint, info, headers).map(apply)
 }

@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.agents
 
 import adk4s.events.Event
@@ -23,8 +41,8 @@ final case class SequentialAgent(
  * Runs its sub-agents concurrently, each in its own branch (`parent.child`), so that they do not see each other's
  * events. Ported from `ParallelAgent`.
  *
- * Their events are interleaved as they come. Each sub-agent waits until its previous event has been consumed
- * (and so persisted by the runner) before it goes on, as Python ADK's `_merge_agent_run` does.
+ * Their events are interleaved as they come. Each sub-agent waits until its previous event has been consumed (and so
+ * persisted by the runner) before it goes on, as Python ADK's `_merge_agent_run` does.
  */
 final case class ParallelAgent(
     name: String,
@@ -46,8 +64,8 @@ final case class ParallelAgent(
 object ParallelAgent {
 
   /**
-   * Interleaves `streams`, letting each one go on only after the consumer has pulled past its last element. The
-   * first failure fails the merged stream and cancels the others.
+   * Interleaves `streams`, letting each one go on only after the consumer has pulled past its last element. The first
+   * failure fails the merged stream and cancels the others.
    */
   def mergeAcknowledged[A](streams: List[Stream[IO, A]]): Stream[IO, A] =
     if (streams.isEmpty) Stream.empty
@@ -85,7 +103,7 @@ final case class LoopAgent(
   protected def runAsyncImpl(ctx: InvocationContext): Stream[IO, Event] = {
     def subAgentsFrom(remaining: List[BaseAgent], iteration: Int): Stream[IO, Event] =
       remaining match {
-        case Nil => iterate(iteration + 1)
+        case Nil         => iterate(iteration + 1)
         case sub :: rest =>
           Stream.eval(Ref.of[IO, Boolean](false)).flatMap { escalated =>
             sub.runAsync(ctx).evalTap(e => IO.whenA(e.actions.escalate.contains(true))(escalated.set(true))) ++

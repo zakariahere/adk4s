@@ -1,11 +1,29 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.sessions
 
 import adk4s.events.Event
 import io.circe.Json
 
 /**
- * A conversation between a user and an app: its events and its state. Immutable; the runner keeps the live copy
- * of the running invocation and replaces it as events are appended.
+ * A conversation between a user and an app: its events and its state. Immutable; the runner keeps the live copy of the
+ * running invocation and replaces it as events are appended.
  *
  * `state` is the merged view: session keys, plus `app:`-prefixed keys shared by every session of the app and
  * `user:`-prefixed keys shared by every session of the user.

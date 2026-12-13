@@ -1,3 +1,21 @@
+/*
+ * Copyright 2026 adk4s contributors
+ * Portions ported from ADK for Java (https://github.com/google/adk-java),
+ * Copyright 2025 Google LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package adk4s.plugins
 
 import adk4s.agents.{BaseAgent, CallbackContext, Callbacks, InvocationContext, ModelCall}
@@ -9,11 +27,14 @@ import cats.effect.IO
 import cats.syntax.all._
 import io.circe.JsonObject
 
+import scala.annotation.nowarn
+
 /**
- * Cross-cutting behaviour for every agent, model and tool of a runner: logging, policy, caching, guardrails.
- * Ported from `BasePlugin`. Every hook does nothing by default; a hook that returns a value short-circuits as the
- * matching agent callback does, and wins over the agents' own callbacks.
+ * Cross-cutting behaviour for every agent, model and tool of a runner: logging, policy, caching, guardrails. Ported
+ * from `BasePlugin`. Every hook does nothing by default; a hook that returns a value short-circuits as the matching
+ * agent callback does, and wins over the agents' own callbacks.
  */
+@nowarn("msg=never used|unused explicit parameter") // the default hooks ignore their arguments
 trait BasePlugin {
   def name: String
 
@@ -31,7 +52,7 @@ trait BasePlugin {
   def beforeAgent(agent: BaseAgent, ctx: CallbackContext): IO[Option[Content]] = IO.pure(None)
   def afterAgent(agent: BaseAgent, ctx: CallbackContext): IO[Option[Content]]  = IO.pure(None)
 
-  def beforeModel(ctx: CallbackContext, request: LlmRequest): IO[ModelCall] = ModelCall.proceed(request)
+  def beforeModel(ctx: CallbackContext, request: LlmRequest): IO[ModelCall]            = ModelCall.proceed(request)
   def afterModel(ctx: CallbackContext, response: LlmResponse): IO[Option[LlmResponse]] = IO.pure(None)
   def onModelError(ctx: CallbackContext, request: LlmRequest, error: Throwable): IO[Option[LlmResponse]] =
     IO.pure(None)
