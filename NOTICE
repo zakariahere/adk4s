@@ -1,0 +1,12 @@
+adk4s
+Copyright 2026 Zakaria Bouazza
+
+This product is a Scala port of the Agent Development Kit for Java
+(https://github.com/google/adk-java), Copyright 2025 Google LLC, licensed under
+the Apache License, Version 2.0. The Java sources were translated to Scala and
+changed: RxJava was replaced by Cats Effect and fs2, and the differences are
+listed in PORTING.md. Text taken from the original, such as the agent-transfer
+instructions given to models, keeps its meaning and is used under the same
+license.
+
+adk4s is a community project. It is not affiliated with or endorsed by Google.

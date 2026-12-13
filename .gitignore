@@ -1,0 +1,11 @@
+target/
+project/target/
+project/project/
+.bsp/
+.metals/
+.idea/
+.bloop/
+.scala-build/
+.vscode/
+.env
+.env.*
