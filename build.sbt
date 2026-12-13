@@ -24,6 +24,23 @@ val Scala3   = "3.3.8" // the LTS line
 ThisBuild / scalaVersion               := Scala213
 ThisBuild / crossScalaVersions         := Seq(Scala213, Scala3)
 ThisBuild / githubWorkflowJavaVersions := Seq(JavaSpec.temurin("17"), JavaSpec.temurin("21"))
+// adk4s-anthropic is Scala 2.13 only, so `++ 3 test` over the whole build would mix Scala 3 and 2.13 artifacts.
+// CI therefore runs one job per JDK, and `+` (each module on its own Scala versions) for tests, MiMa and docs.
+ThisBuild / githubWorkflowScalaVersions := Seq("2.13")
+ThisBuild / githubWorkflowBuild         := (ThisBuild / githubWorkflowBuild).value.map {
+  case step: WorkflowStep.Sbt =>
+    step.withCommands(step.commands.map {
+      case c @ ("test" | "mimaReportBinaryIssues" | "doc") => "+" + c
+      case c                                               => c
+    })
+  case step => step
+}
+// Least privilege: the jobs only read the repository, and publishing uses the Sonatype secrets.
+ThisBuild / githubWorkflowPermissions := Some(
+  org.typelevel.sbt.gha.Permissions.Specify.defaultRestrictive
+    .withPackages(org.typelevel.sbt.gha.PermissionValue.None)
+)
+ThisBuild / githubWorkflowEnv := Map.empty
 
 val V = new {
   val cats            = "2.13.0"
