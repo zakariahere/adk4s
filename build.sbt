@@ -41,6 +41,19 @@ ThisBuild / githubWorkflowPermissions := Some(
     .withPackages(org.typelevel.sbt.gha.PermissionValue.None)
 )
 ThisBuild / githubWorkflowEnv := Map.empty
+// The one third-party action, which also runs in the job that holds the Sonatype and signing secrets, is pinned to
+// a commit, so a moved tag cannot change what runs there. sbt/setup-sbt v1.6.0.
+ThisBuild / githubWorkflowGeneratedCI := (ThisBuild / githubWorkflowGeneratedCI).value.map { job =>
+  job.withSteps(job.steps.map {
+    case step: WorkflowStep.Use =>
+      step.ref match {
+        case UseRef.Public("sbt", "setup-sbt", _) =>
+          step.withRef(UseRef.Public("sbt", "setup-sbt", "95665340d6dfc3a033181b5434050fc8f64a0fa3"))
+        case _ => step
+      }
+    case step => step
+  })
+}
 
 val V = new {
   val cats            = "2.13.0"

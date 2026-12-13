@@ -50,7 +50,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup sbt
-        uses: sbt/setup-sbt@v1
+        uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3
 
       - name: Setup Java (temurin@17)
         id: setup-java-temurin-17
@@ -127,7 +127,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup sbt
-        uses: sbt/setup-sbt@v1
+        uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3
 
       - name: Setup Java (temurin@17)
         id: setup-java-temurin-17
